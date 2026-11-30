@@ -2,7 +2,7 @@
    - slave: il PC da cui si caricano le slide (anche più PC insieme)
    - master: il PC in onda; scarica i file nella sua cartella e li tiene lì.
    Niente rete locale e niente cartelle condivise: tutto passa dal server. Solo per noi (PIN di amministrazione). */
-import { esc, fmtSize, API } from './util.js?v=mx3g9y6b';
+import { esc, fmtSize, API } from './util.js?v=mx3ge9xj';
 
 export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   let timer = null;
@@ -63,17 +63,23 @@ export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   function putFile(code, file, folder, from, onProgress) {
     return new Promise(async (resolve, reject) => {
       try {
+        // controllo che il telefono riesca a leggere il file (es. file di Drive non ancora scaricato)
+        try { await file.slice(0, 1).arrayBuffer(); } catch { return reject(new Error('Il telefono non riesce a leggere "' + file.name + '". Se è su Drive o nel cloud, scaricalo prima sul telefono.')); }
         const j1 = await sl(code, 'POST', '/upload-url', { name: file.name, size: file.size });
+        const url = new URL(j1.url, API.startsWith('http') ? API + '/' : location.href).href;
         const x = new XMLHttpRequest();
-        x.open('PUT', new URL(j1.url, API.startsWith('http') ? API + '/' : location.href).href);
-        x.setRequestHeader('content-type', file.type || 'application/octet-stream');
+        x.open('PUT', url);
+        let payload = file;
+        if (url.includes('/storage/v1/')) { // Supabase: stesso formato del client ufficiale (multipart)
+          payload = new FormData(); payload.append('cacheControl', '3600'); payload.append('', file);
+        } else x.setRequestHeader('content-type', file.type || 'application/octet-stream');
         x.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
-        x.onerror = () => reject(new Error('Connessione interrotta.'));
+        x.onerror = () => reject(new Error('Connessione interrotta (rete o file non leggibile). Riprova; se si ripete, prova con un file salvato sul telefono.'));
         x.onload = async () => {
           if (x.status < 200 || x.status >= 300) { let j = {}; try { j = JSON.parse(x.responseText); } catch {} return reject(new Error(j.error || j.message || 'Caricamento non riuscito.')); }
           try { await sl(code, 'POST', '/done', { id: j1.id, name: file.name, folder, from }); resolve(); } catch (e) { reject(e); }
         };
-        x.send(file);
+        x.send(payload);
       } catch (e) { reject(e); }
     });
   }
