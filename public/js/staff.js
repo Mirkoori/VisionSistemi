@@ -67,20 +67,32 @@ function home() {
 
 // wallet Contatti: tutti i referenti degli eventi, divisi per agenzia
 function contattiGlobale() {
-  const groups = new Map();
-  events.filter((e) => !e.purged).forEach((e) => (e.contacts || []).forEach((c) => {
-    const k = (c.agency || '').trim() || 'Senza agenzia';
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push({ e, c });
-  }));
-  const keys = [...groups.keys()].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
-  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', 'Divisi per agenzia', true) + '<div class="list">' + (keys.length ? keys.map((k) =>
-    '<div class="card"><h3 style="margin-top:0">' + esc(k) + '</h3>' + groups.get(k).map(({ e, c }) =>
+  const all = [];
+  events.filter((e) => !e.purged).forEach((e) => (e.contacts || []).forEach((c) => all.push({ e, c })));
+  const agencies = [...new Set(all.map(({ c }) => (c.agency || '').trim() || 'Senza agenzia'))].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
+  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', 'Divisi per agenzia', true) + '<div class="list">' +
+    (all.length ? '<div class="card"><input type="search" id="cq" placeholder="Cerca nome, agenzia, evento, email, telefono…" autocomplete="off" aria-label="Cerca">' +
+      '<select id="ca" aria-label="Agenzia" style="margin-top:8px"><option value="">Tutte le agenzie</option>' + agencies.map((a) => '<option>' + esc(a) + '</option>').join('') + '</select>' +
+      '<select id="cr" aria-label="Ruolo" style="margin-top:8px"><option value="">Tutti i ruoli</option>' + Object.keys(ROLE_NAMES).map((k) => '<option value="' + k + '">' + esc(ROLE_NAMES[k]) + '</option>').join('') + '</select>' +
+      '<p class="msg" id="cn" style="margin:8px 0 0;font-weight:700"></p></div>' : '') + '<div id="cl"></div></div>';
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const draw = () => {
+    const q = norm(($('#cq') || {}).value).split(/\s+/).filter(Boolean), ag = ($('#ca') || {}).value || '', ro = ($('#cr') || {}).value || '';
+    const rows = all.filter(({ e, c }) => (!ag || ((c.agency || '').trim() || 'Senza agenzia') === ag) && (!ro || c.role === ro) &&
+      q.every((w) => norm([c.name, c.agency, c.title, c.email, c.phone, c.note, e.name, ROLE_NAMES[c.role]].join(' ')).includes(w)));
+    const groups = new Map();
+    rows.forEach((r) => { const k = (r.c.agency || '').trim() || 'Senza agenzia'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    const keys = [...groups.keys()].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
+    if ($('#cn')) $('#cn').textContent = rows.length === all.length ? all.length + (all.length === 1 ? ' contatto' : ' contatti') : rows.length + ' di ' + all.length;
+    $('#cl').innerHTML = keys.length ? keys.map((k) => '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">' + esc(k) + '</h3>' + groups.get(k).map(({ e, c }) =>
       '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc([c.title, ROLE_NAMES[c.role], e.name].filter(Boolean).join(' · ')) + '</small>' +
       (c.email ? '<small style="display:block"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a></small>' : '') +
       (c.phone ? '<small style="display:block"><a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a></small>' : '') + (c.note ? '<small style="display:block">' + esc(c.note) + '</small>' : '') + '</div>' +
       '<a class="btn small" href="#evento/' + esc(e.code) + '/contatto/' + esc(c.id) + '">Modifica</a></div>').join('') + '</div>').join('')
-    : '<div class="card"><p class="empty">Ancora nessun contatto. Si aggiungono dentro ogni evento, con il nome dell\'agenzia.</p></div>') + '</div>';
+      : '<div class="card" style="margin-top:10px"><p class="empty">' + (all.length ? 'Nessun contatto trovato.' : 'Ancora nessun contatto. Si aggiungono dentro ogni evento, con il nome dell\'agenzia.') + '</p></div>';
+  };
+  ['#cq', '#ca', '#cr'].forEach((id) => { const el = $(id); if (el) el.addEventListener('input', draw); });
+  draw();
 }
 
 function linkLine(label, url, pin, i) {
@@ -288,9 +300,12 @@ function wirePanel() {
 }
 
 function tools() {
-  app.innerHTML = hero('var(--c2)', '04 · Tools', 'Tools', 'Gli strumenti del service', true) + '<div class="list"><div class="card">' +
-    TOOLS.map((t) => '<div class="row"><div class="t"><b>' + esc(t.name) + '</b><small>' + esc(t.note) + '</small></div>' +
-      (t.help ? '<a class="btn small primary" href="#tool/' + esc(t.id) + '">Apri</a>' : '<a class="btn small primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">Apri</a>') + '</div>').join('') + '</div></div>';
+  const cols = ['c2', 'c3', 'c1', 'c4'];
+  app.innerHTML = hero('var(--c2)', '04 · Tools', 'Tools', 'Gli strumenti del service', true) + '<nav class="stack">' +
+    TOOLS.map((t, i) => {
+      const href = t.help ? '#tool/' + esc(t.id) : esc(t.url), ext = t.help ? '' : ' target="_blank" rel="noopener"';
+      return '<a class="wcard ' + cols[i % cols.length] + (i === TOOLS.length - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + '</p></a>';
+    }).join('') + '</nav>';
 }
 
 // pagina del singolo tool: istruzioni base e poi il pulsante per andare al programma
