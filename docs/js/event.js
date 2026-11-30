@@ -1,4 +1,4 @@
-import { $, esc, fmtSize, dayLong, dayShort, copyText, icons, API, eventUrl } from './util.js?v=mx3gworx';
+import { $, esc, fmtSize, dayLong, dayShort, copyText, icons, API, eventUrl } from './util.js?v=mx3ht8fw';
 
 const app = document.getElementById('app');
 const code = (new URLSearchParams(location.search).get('c') || '').toUpperCase();

@@ -1,5 +1,5 @@
-import { createSlide } from './slide.js?v=mx3gworx';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3gworx';
+import { createSlide } from './slide.js?v=mx3ht8fw';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3ht8fw';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -40,6 +40,8 @@ const vlogo = (big) => '<img class="vlogo' + (big ? ' big' : '') + '" src="' + L
 function logoFallback() {
   app.querySelectorAll('img.vlogo').forEach((i) => i.addEventListener('error', () => { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'Vision Sistemi'; i.replaceWith(t); }, { once: true }));
 }
+// logo nella banda laterale (solo computer e tablet, vedi hub.css)
+{ const sl = document.createElement('img'); sl.className = 'sidelogo'; sl.src = LOGO; sl.alt = 'Vision Sistemi'; sl.addEventListener('error', () => sl.remove(), { once: true }); document.body.appendChild(sl); }
 function lock(msg) {
   app.innerHTML = '<div class="hero plain">' + vlogo(true) + '<h1 class="big">Hub<br>Evento</h1>' +
     '<p class="sub">Area riservata</p></div><div class="list"><form class="card" id="lf" autocomplete="off"><label for="ap">PIN di amministrazione</label>' +

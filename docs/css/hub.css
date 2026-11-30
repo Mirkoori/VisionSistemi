@@ -87,3 +87,10 @@ input[type=file]::file-selector-button { font: 800 12px var(--f); letter-spacing
 
 .vlogo{display:block;height:48px;width:auto;max-width:70%;margin:0 0 14px}
 .vlogo.big{height:64px}
+
+/* computer e tablet: il logo sta nella banda laterale, non nell'intestazione */
+.sidelogo { display: none; }
+@media (min-width: 860px) {
+  .vlogo { display: none; }
+  .sidelogo { display: block; position: fixed; top: 32px; right: calc(50% + 260px + 32px); width: auto; height: auto; max-width: calc(50vw - 260px - 56px); max-height: 120px; }
+}
