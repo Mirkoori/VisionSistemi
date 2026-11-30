@@ -34,21 +34,15 @@ async function adminApi(method, body, sub = '') {
   return j;
 }
 
-const LOGO = 'https://www.visionsistemi.com/wp-content/uploads/2025/08/VISION_SISTEMI_LOGO.webp';
-// logo preso dal sito di Vision Sistemi; se non si carica resta il nome in testo
-const vlogo = (big) => '<img class="vlogo' + (big ? ' big' : '') + '" src="' + LOGO + '" alt="Vision Sistemi">';
-function logoFallback() {
-  app.querySelectorAll('img.vlogo').forEach((i) => i.addEventListener('error', () => { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'Vision Sistemi'; i.replaceWith(t); }, { once: true }));
-}
-// logo nella banda laterale (solo computer e tablet, vedi hub.css)
-{ const sl = document.createElement('img'); sl.className = 'sidelogo'; sl.src = LOGO; sl.alt = 'Vision Sistemi'; sl.addEventListener('error', () => sl.remove(), { once: true }); document.body.appendChild(sl); }
+// nome del service in alto, porta al sito di Vision Sistemi
+const vlogo = () => '<a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">Vision Sistemi</a>';
+const logoFallback = () => {};
 function lock(msg) {
-  app.innerHTML = '<div class="hero plain">' + vlogo(true) + '<h1 class="big">Hub<br>Evento</h1>' +
+  app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Evento</h1>' +
     '<p class="sub">Area riservata</p></div><div class="list"><form class="card" id="lf" autocomplete="off"><label for="ap">PIN di amministrazione</label>' +
     '<input type="password" id="ap" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><div class="btns"><button class="btn primary" type="submit">Entra</button></div>' +
     '<p class="msg' + (msg ? ' err' : '') + '" id="lm" role="status">' + esc(msg || '') + '</p></form>' +
     '<div class="card"><h3>Hai un link?</h3><p>Apri il link che ti ha mandato l\'agenzia o il service: è l\'accesso al tuo evento.</p></div></div>';
-  logoFallback();
   $('#lf').addEventListener('submit', async (e) => {
     e.preventDefault(); setAdmin($('#ap').value);
     try { events = (await adminApi('GET')).events; route(); } catch (x) { lock(x.message); }
@@ -61,14 +55,13 @@ const hero = (color, section, title, sub, back) => '<div class="hero" style="bac
 
 function home() {
   const next = events.filter((e) => !e.purged).length;
-  app.innerHTML = '<div class="hero plain"><div class="topbar"><span></span>' +
-    '<button class="btn small" type="button" id="out">Esci</button></div>' + vlogo(true) + '<h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
+  app.innerHTML = '<div class="hero plain"><div class="topbar">' + vlogo() +
+    '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
     '<nav class="stack">' +
     '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">01</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia</p></a>' +
     '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p><div class="fig">' + next + (next === 1 ? ' attivo' : ' attivi') + '</div></a>' +
     '<a class="wcard c3" href="#slide"><div class="top"><span class="n">03</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
     '<a class="wcard c2 last" href="#tools"><div class="top"><span class="n">04</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a></nav>';
-  logoFallback();
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
 }
 
