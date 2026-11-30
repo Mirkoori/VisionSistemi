@@ -1,5 +1,5 @@
-import { createSlide } from './slide.js?v=mx3hvchf';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3hvchf';
+import { createSlide } from './slide.js?v=mx3hwqqh';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3hwqqh';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -35,7 +35,7 @@ async function adminApi(method, body, sub = '') {
 }
 
 // nome del service in alto, porta al sito di Vision Sistemi
-const vlogo = () => '<a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">Vision Sistemi</a>';
+const vlogo = () => '<a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;font-size:15px;letter-spacing:.1em">Vision Sistemi Srl</a>';
 const logoFallback = () => {};
 function lock(msg) {
   app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Evento</h1>' +
