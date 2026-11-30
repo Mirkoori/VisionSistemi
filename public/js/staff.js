@@ -1,4 +1,5 @@
 import { createSlide } from './slide.js';
+import { createCalendario } from './calendario.js';
 import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
@@ -59,8 +60,9 @@ function home() {
     '<nav class="stack">' +
     '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">01</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia</p></a>' +
     '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p></a>' +
-    '<a class="wcard c3" href="#slide"><div class="top"><span class="n">03</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
-    '<a class="wcard c2 last" href="#tools"><div class="top"><span class="n">04</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a></nav>';
+    '<a class="wcard c5" href="#calendario"><div class="top"><span class="n">03</span><h2>Calendario</h2>' + icons.arrow + '</div><p class="s">Da Google Calendar · accavallamenti</p></a>' +
+    '<a class="wcard c3" href="#slide"><div class="top"><span class="n">04</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
+    '<a class="wcard c2 last" href="#tools"><div class="top"><span class="n">05</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a></nav>';
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
 }
 
@@ -304,7 +306,7 @@ function wirePanel() {
 
 function tools() {
   const cols = ['c2', 'c3', 'c1', 'c4'];
-  app.innerHTML = hero('var(--c2)', '04 · Tools', 'Tools', 'Gli strumenti del service', true) + '<nav class="stack">' +
+  app.innerHTML = hero('var(--c2)', '05 · Tools', 'Tools', 'Gli strumenti del service', true) + '<nav class="stack">' +
     TOOLS.map((t, i) => {
       const href = t.help ? '#tool/' + esc(t.id) : esc(t.url), ext = t.help ? '' : ' target="_blank" rel="noopener"';
       return '<a class="wcard ' + cols[i % cols.length] + (i === TOOLS.length - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + '</p></a>';
@@ -320,12 +322,14 @@ function toolPage(id) {
     '<div class="btns"><a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a></div></div></div>';
 }
 
+const calendario = createCalendario({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const routes = { eventi, tools, contatti: contattiGlobale };
 function route() {
   const r = location.hash.replace('#', '');
   slide.stop();
-  if (r === 'slide') slide.choose();
+  if (r === 'calendario') calendario.open();
+  else if (r === 'slide') slide.choose();
   else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
   else if (r.startsWith('tool/')) toolPage(r.slice(5));
   else if (r.startsWith('evento/')) {

@@ -2,6 +2,8 @@
 // Dati in public.hub_events (JSON per evento), file nel bucket privato "hub-evento".
 // Questa funzione fa tutti i controlli: le pagine statiche non hanno alcun potere da sole.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import ICAL from "npm:ical.js@2";
+import { overlaps, parseIcs } from "./calendar.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const BUCKET = "hub-evento";
@@ -114,6 +116,40 @@ function cleanContacts(list: any) {
     // deno-lint-ignore no-explicit-any
   })).filter((c: any) => c.name || c.email || c.phone);
 }
+// calendario: copia di sola lettura di Google Calendar (indirizzo iCal segreto tenuto solo qui, mai nelle pagine)
+const ICAL_RE = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^\s?#]+\/basic\.ics$/;
+const CAL_STALE_MS = 15 * 60_000;
+async function cfgGet(key: string): Promise<string | null> {
+  const { data } = await sb.from("hub_config").select("value").eq("key", key).maybeSingle();
+  return data ? data.value : null;
+}
+async function cfgSet(key: string, value: string) { await sb.from("hub_config").upsert({ key, value }, { onConflict: "key" }); }
+async function calSync(url: string) {
+  const prev = JSON.parse((await cfgGet("ical_cache")) || "{}");
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error("Google ha risposto " + r.status + ". L'indirizzo iCal potrebbe essere stato rigenerato.");
+    const text = await r.text();
+    if (!text.includes("BEGIN:VCALENDAR")) throw new Error("L'indirizzo non è un calendario iCal.");
+    const now = Date.now();
+    // ricostruire la copia a ogni giro elimina da sola gli impegni passati (si tengono solo gli ultimi 3 giorni)
+    const events = parseIcs(ICAL, text, new Date(now - 3 * 86400_000), new Date(now + 120 * 86400_000));
+    const cache = { syncedAt: new Date().toISOString(), events, error: "" };
+    await cfgSet("ical_cache", JSON.stringify(cache));
+    return cache;
+  } catch (e) {
+    const cache = { syncedAt: prev.syncedAt || "", events: prev.events || [], error: e instanceof Error ? e.message : "Lettura non riuscita." };
+    await cfgSet("ical_cache", JSON.stringify(cache));
+    return cache;
+  }
+}
+async function calState(force: boolean) {
+  const url = await cfgGet("ical_url");
+  if (!url) return { connected: false, events: [], overlaps: {}, syncedAt: "", error: "" };
+  let cache = JSON.parse((await cfgGet("ical_cache")) || "{}");
+  if (force || !cache.syncedAt || Date.now() - Date.parse(cache.syncedAt) > CAL_STALE_MS) cache = await calSync(url);
+  return { connected: true, events: cache.events || [], overlaps: overlaps(cache.events || []), syncedAt: cache.syncedAt || "", error: cache.error || "" };
+}
 async function readJson(req: Request) { try { return await req.json(); } catch { return {}; } }
 
 Deno.serve(async (req) => {
@@ -176,6 +212,21 @@ Deno.serve(async (req) => {
         }
       }
       return err(404, "Non trovato.");
+    }
+
+    if (path === "/calendar") { // calendario: solo per noi
+      const bad = await adminOk(req, ip); if (bad) return bad;
+      if (req.method === "GET") return json(200, await calState(url.searchParams.get("refresh") === "1"));
+      if (req.method === "PUT") {
+        const b = await readJson(req); const u = String(b.url || "").trim();
+        if (!ICAL_RE.test(u)) return err(400, "Serve l'indirizzo segreto in formato iCal di Google Calendar (finisce con basic.ics).");
+        const first = await calSync(u);
+        if (first.error) return err(400, first.error);
+        await cfgSet("ical_url", u);
+        return json(200, await calState(false));
+      }
+      if (req.method === "DELETE") { await sb.from("hub_config").delete().in("key", ["ical_url", "ical_cache"]); return json(200, { ok: true }); }
+      return err(405, "Metodo non consentito.");
     }
 
     const ce = /^\/events\/([A-Z0-9]+)$/.exec(path);

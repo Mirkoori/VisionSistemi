@@ -6,7 +6,7 @@
 @font-face { font-family: Montserrat; font-weight: 900; font-display: swap; src: url(../fonts/montserrat-latin-900-normal.woff2) format("woff2"); }
 :root {
   --bg: #E7EBEF; --ink: #141414; --card: #FEFEFE; --muted: #6B6862; --line: #dcd8d0;
-  --c1: #F2C94C; --c2: #7DB7E8; --c3: #7ED3B2; --c4: #EE9AAE; --ok: #1d7a4a; --bad: #b3261e;
+  --c1: #F2C94C; --c2: #7DB7E8; --c3: #7ED3B2; --c4: #EE9AAE; --c5: #B9A4EC; --ok: #1d7a4a; --bad: #b3261e;
   --f: Montserrat, "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
 }
@@ -40,7 +40,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .wcard .s { margin: 8px 0 0 32px; font-weight: 800; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; line-height: 1.5; }
 .wcard .fig { font-weight: 900; font-size: 58px; line-height: .95; letter-spacing: -.04em; margin: 14px 0 0 32px; text-transform: uppercase; }
 .wcard.c1 { background: var(--c1); color: var(--ink); } .wcard.c2 { background: var(--c2); color: var(--ink); }
-.wcard.c3 { background: var(--c3); color: var(--ink); } .wcard.c4 { background: var(--c4); color: var(--ink); }
+.wcard.c3 { background: var(--c3); color: var(--ink); } .wcard.c4 { background: var(--c4); color: var(--ink); } .wcard.c5 { background: var(--c5); color: var(--ink); }
 .wcard.last { padding-bottom: 28px; }
 
 /* liste interne */

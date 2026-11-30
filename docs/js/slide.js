@@ -2,7 +2,7 @@
    - slave: il PC da cui si caricano le slide (anche più PC insieme)
    - master: il PC in onda; scarica i file nella sua cartella e li tiene lì.
    Niente rete locale e niente cartelle condivise: tutto passa dal server. Solo per noi (PIN di amministrazione). */
-import { esc, fmtSize, API } from './util.js?v=mx3ifpm4';
+import { esc, fmtSize, API } from './util.js?v=mx3iyekv';
 
 export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   let timer = null;
@@ -41,7 +41,7 @@ export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   function choose() {
     stop();
     const list = getEvents().filter((e) => !e.purged);
-    app.innerHTML = hero('var(--c3)', '03 · Centro slide', 'Centro slide', 'Scegli l\'evento', true) + '<div class="list">' +
+    app.innerHTML = hero('var(--c3)', '04 · Centro slide', 'Centro slide', 'Scegli l\'evento', true) + '<div class="list">' +
       (list.length ? list.map((e) => '<a class="card" href="#slide/' + esc(e.code) + '" style="display:block;text-decoration:none;color:inherit"><b style="font-size:22px;line-height:1.15;display:block">' + esc(e.name) + '</b>' +
         '<small style="display:block;margin-top:4px;color:var(--muted);font-weight:600">' + esc([e.date, e.venue].filter(Boolean).join(' · ') || 'Senza data') + '</small></a>').join('')
         : '<div class="card"><p class="empty">Crea prima un evento: il centro slide lavora dentro un evento.</p></div>') + '</div>';
