@@ -70,7 +70,7 @@ function contattiGlobale() {
   const all = [];
   events.filter((e) => !e.purged).forEach((e) => (e.contacts || []).forEach((c) => all.push({ e, c })));
   const agencies = [...new Set(all.map(({ c }) => (c.agency || '').trim() || 'Senza agenzia'))].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
-  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', 'Divisi per agenzia', true) + '<div class="list">' +
+  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', '', true) + '<div class="list">' +
     (all.length ? '<div class="card"><input type="search" id="cq" placeholder="Cerca nome, agenzia, evento, email, telefono…" autocomplete="off" aria-label="Cerca">' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn small" type="button" id="cf" aria-expanded="false">Filtri</button><span class="msg" id="cn" style="margin:0;font-weight:700"></span></div>' +
       '<div id="cfp" hidden><select id="ca" aria-label="Agenzia" style="margin-top:8px"><option value="">Tutte le agenzie</option>' + agencies.map((a) => '<option>' + esc(a) + '</option>').join('') + '</select>' +
