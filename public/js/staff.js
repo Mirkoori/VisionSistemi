@@ -72,9 +72,10 @@ function contattiGlobale() {
   const agencies = [...new Set(all.map(({ c }) => (c.agency || '').trim() || 'Senza agenzia'))].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
   app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', 'Divisi per agenzia', true) + '<div class="list">' +
     (all.length ? '<div class="card"><input type="search" id="cq" placeholder="Cerca nome, agenzia, evento, email, telefono…" autocomplete="off" aria-label="Cerca">' +
-      '<select id="ca" aria-label="Agenzia" style="margin-top:8px"><option value="">Tutte le agenzie</option>' + agencies.map((a) => '<option>' + esc(a) + '</option>').join('') + '</select>' +
-      '<select id="cr" aria-label="Ruolo" style="margin-top:8px"><option value="">Tutti i ruoli</option>' + Object.keys(ROLE_NAMES).map((k) => '<option value="' + k + '">' + esc(ROLE_NAMES[k]) + '</option>').join('') + '</select>' +
-      '<p class="msg" id="cn" style="margin:8px 0 0;font-weight:700"></p></div>' : '') + '<div id="cl"></div></div>';
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn small" type="button" id="cf" aria-expanded="false">Filtri</button><span class="msg" id="cn" style="margin:0;font-weight:700"></span></div>' +
+      '<div id="cfp" hidden><select id="ca" aria-label="Agenzia" style="margin-top:8px"><option value="">Tutte le agenzie</option>' + agencies.map((a) => '<option>' + esc(a) + '</option>').join('') + '</select>' +
+      '<select id="cr" aria-label="Ruolo" style="margin-top:8px"><option value="">Tutti i ruoli</option>' + Object.keys(ROLE_NAMES).map((k) => '<option value="' + k + '">' + esc(ROLE_NAMES[k]) + '</option>').join('') + '</select></div></div>' : '') + '<div id="cl"></div></div>';
+
   const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const draw = () => {
     const q = norm(($('#cq') || {}).value).split(/\s+/).filter(Boolean), ag = ($('#ca') || {}).value || '', ro = ($('#cr') || {}).value || '';
@@ -83,6 +84,7 @@ function contattiGlobale() {
     const groups = new Map();
     rows.forEach((r) => { const k = (r.c.agency || '').trim() || 'Senza agenzia'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
     const keys = [...groups.keys()].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
+    const nf = (ag ? 1 : 0) + (ro ? 1 : 0); if ($('#cf')) $('#cf').textContent = nf ? 'Filtri (' + nf + ')' : 'Filtri';
     if ($('#cn')) $('#cn').textContent = rows.length === all.length ? all.length + (all.length === 1 ? ' contatto' : ' contatti') : rows.length + ' di ' + all.length;
     $('#cl').innerHTML = keys.length ? keys.map((k) => '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">' + esc(k) + '</h3>' + groups.get(k).map(({ e, c }) =>
       '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc([c.title, ROLE_NAMES[c.role], e.name].filter(Boolean).join(' · ')) + '</small>' +
@@ -91,6 +93,8 @@ function contattiGlobale() {
       '<a class="btn small" href="#evento/' + esc(e.code) + '/contatto/' + esc(c.id) + '">Modifica</a></div>').join('') + '</div>').join('')
       : '<div class="card" style="margin-top:10px"><p class="empty">' + (all.length ? 'Nessun contatto trovato.' : 'Ancora nessun contatto. Si aggiungono dentro ogni evento, con il nome dell\'agenzia.') + '</p></div>';
   };
+  const cf = $('#cf');
+  if (cf) cf.addEventListener('click', () => { const p = $('#cfp'); p.hidden = !p.hidden; cf.setAttribute('aria-expanded', String(!p.hidden)); });
   ['#cq', '#ca', '#cr'].forEach((id) => { const el = $(id); if (el) el.addEventListener('input', draw); });
   draw();
 }
