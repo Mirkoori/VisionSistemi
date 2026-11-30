@@ -420,7 +420,7 @@ export function createHubServer({
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('x-frame-options', 'DENY');
-    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src blob:; frame-ancestors 'none'");
+    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.visionsistemi.com; worker-src blob:; frame-ancestors 'none'");
     try {
       const url = new URL(req.url, 'http://x');
       if (url.pathname.startsWith('/api/')) await api(req, res, url);
