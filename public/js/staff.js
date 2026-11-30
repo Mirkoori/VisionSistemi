@@ -1,5 +1,6 @@
 import { createSlide } from './slide.js';
 import { createCalendario } from './calendario.js';
+import { createTecnici } from './tecnici.js';
 import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
@@ -66,12 +67,20 @@ function home() {
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
 }
 
+// Contatti: due wallet, agenzie e tecnici
+function contattiHub() {
+  const nAg = events.filter((e) => !e.purged).reduce((n, e) => n + (e.contacts || []).length, 0);
+  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', '', true) + '<nav class="stack">' +
+    '<a class="wcard c4" href="#contatti/agenzie"><div class="top"><span class="n">01</span><h2>Agenzie</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia · ' + nAg + '</p></a>' +
+    '<a class="wcard c2 last" href="#contatti/tecnici"><div class="top"><span class="n">02</span><h2>Tecnici</h2>' + icons.arrow + '</div><p class="s">Chi lavora con noi · invio link evento</p></a></nav>';
+}
+
 // wallet Contatti: tutti i referenti degli eventi, divisi per agenzia
 function contattiGlobale() {
   const all = [];
   events.filter((e) => !e.purged).forEach((e) => (e.contacts || []).forEach((c) => all.push({ e, c })));
   const agencies = [...new Set(all.map(({ c }) => (c.agency || '').trim() || 'Senza agenzia'))].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
-  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', '', true) + '<div class="list">' +
+  app.innerHTML = hero('var(--c4)', 'Contatti', 'Agenzie', '', true).replace('data-go=""', 'data-go="contatti"') + '<div class="list">' +
     (all.length ? '<div class="card"><input type="search" id="cq" placeholder="Cerca nome, agenzia, evento, email, telefono…" autocomplete="off" aria-label="Cerca">' +
       '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn small" type="button" id="cf" aria-expanded="false">Filtri</button><span class="msg" id="cn" style="margin:0;font-weight:700"></span></div>' +
       '<div id="cfp" hidden><select id="ca" aria-label="Agenzia" style="margin-top:8px"><option value="">Tutte le agenzie</option>' + agencies.map((a) => '<option>' + esc(a) + '</option>').join('') + '</select>' +
@@ -322,13 +331,18 @@ function toolPage(id) {
     '<div class="btns"><a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a></div></div></div>';
 }
 
+const tecnici = createTecnici({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m), buildMessage, waNumber, copyText });
 const calendario = createCalendario({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
-const routes = { eventi, tools, contatti: contattiGlobale };
+const routes = { eventi, tools };
 function route() {
   const r = location.hash.replace('#', '');
   slide.stop();
-  if (r === 'calendario') calendario.open();
+  if (r === 'contatti') contattiHub();
+  else if (r === 'contatti/agenzie') contattiGlobale();
+  else if (r === 'contatti/tecnici') tecnici.list();
+  else if (r.startsWith('contatti/tecnici/')) tecnici.form(r.slice(17));
+  else if (r === 'calendario') calendario.open();
   else if (r === 'slide') slide.choose();
   else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
   else if (r.startsWith('tool/')) toolPage(r.slice(5));

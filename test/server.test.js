@@ -375,3 +375,19 @@ test('centro slide: lo slave invia, il master scarica e conferma; serve il PIN d
     assert.equal((await (await fetch(base, { headers: adm })).json()).slides.length, 1);
   } finally { await s.close(); }
 });
+
+test('rubrica tecnici: solo admin, pulizia dei campi, resta salvata', async () => {
+  const s = await setup();
+  try {
+    const url = s.base + '/api/technicians', adm = { 'x-admin-pin': 'segreto', 'content-type': 'application/json' };
+    assert.equal((await fetch(url)).status, 401);
+    assert.deepEqual((await (await fetch(url, { headers: adm })).json()).technicians, []);
+    const put = await (await fetch(url, { method: 'PUT', headers: adm, body: JSON.stringify({ technicians: [
+      { name: ' Luca Verdi ', title: 'Audio', phone: '333 12x34', email: 'l@x.it', note: 'Ha il furgone' }, { name: '', email: '', phone: '' }] }) })).json();
+    assert.equal(put.technicians.length, 1);
+    const t = put.technicians[0];
+    assert.equal(t.name, 'Luca Verdi'); assert.equal(t.phone, '333 1234'); assert.match(t.id, /^[a-f0-9]{8}$/);
+    const again = await (await fetch(url, { headers: adm })).json();
+    assert.equal(again.technicians[0].id, t.id);
+  } finally { await s.close(); }
+});

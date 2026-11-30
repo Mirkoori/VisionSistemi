@@ -35,6 +35,14 @@ const isoOrEmpty = (v) => (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || '')) 
 // cartella di destinazione sul master: solo lettere, numeri, spazi e trattini (niente percorsi)
 const cleanFolder = (v) => String(v || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60);
 const INFO_DEFAULT = { indirizzo: '', mappa: '', montaggio: '', inizio: '', fine: '', referente: '', telefono: '', note: '' };
+// tecnici: rubrica generale del service (non legata a un evento)
+function cleanTechs(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 200).map((c) => ({
+    id: /^[a-f0-9]{8}$/.test(c?.id || '') ? c.id : crypto.randomBytes(4).toString('hex'),
+    name: clip(c?.name, 80).trim(), title: clip(c?.title, 80).trim(), email: clip(c?.email, 120).trim(),
+    phone: clip(c?.phone, 30).replace(/[^\d+()\- ]/g, '').trim(), note: clip(c?.note, 300).trim(),
+  })).filter((c) => c.name || c.email || c.phone);
+}
 function cleanContacts(list) {
   return (Array.isArray(list) ? list : []).slice(0, 30).map((c) => ({
     id: /^[a-f0-9]{8}$/.test(c?.id || '') ? c.id : crypto.randomBytes(4).toString('hex'),
@@ -59,12 +67,16 @@ export function createHubServer({
   // ---- archivio su file (scrittura atomica) ----
   let events = {};
   try { events = JSON.parse(fs.readFileSync(dataFile, 'utf8')); } catch { events = {}; }
+  const techFile = path.join(dataDir, 'technicians.json');
+  let technicians = [];
+  try { technicians = cleanTechs(JSON.parse(fs.readFileSync(techFile, 'utf8'))); } catch { technicians = []; }
   let saveTimer = null;
   function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
     const tmp = dataFile + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(events));
     fs.renameSync(tmp, dataFile);
+    const t2 = techFile + '.tmp'; fs.writeFileSync(t2, JSON.stringify(technicians)); fs.renameSync(t2, techFile);
   }
   function save() { if (!saveTimer) saveTimer = setTimeout(saveNow, 150); }
 
@@ -224,6 +236,12 @@ export function createHubServer({
       if (!safeEqual(req.headers['x-admin-pin'] || '', adminPin)) { noteFail(ip); err(res, 401, 'PIN non corretto.'); return false; }
       return true;
     };
+    if (url.pathname === '/api/technicians') { // rubrica tecnici: solo per noi
+      if (!adminGate()) return;
+      if (req.method === 'GET') return send(res, 200, { technicians });
+      if (req.method === 'PUT') { const b = await readJson(req); technicians = cleanTechs(b.technicians); saveNow(); return send(res, 200, { technicians }); }
+      return err(res, 405, 'Metodo non consentito.');
+    }
     const ce = /^\/api\/events\/([A-Z0-9]+)$/.exec(url.pathname);
     if (ce && req.method === 'PUT') { // contatti dell'evento: solo per noi
       if (!adminGate()) return;

@@ -2,7 +2,7 @@
    - slave: il PC da cui si caricano le slide (anche più PC insieme)
    - master: il PC in onda; scarica i file nella sua cartella e li tiene lì.
    Niente rete locale e niente cartelle condivise: tutto passa dal server. Solo per noi (PIN di amministrazione). */
-import { esc, fmtSize, API } from './util.js?v=mx3iyekv';
+import { esc, fmtSize, API } from './util.js?v=mx3j2z8t';
 
 export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   let timer = null;

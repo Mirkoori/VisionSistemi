@@ -116,6 +116,17 @@ function cleanContacts(list: any) {
     // deno-lint-ignore no-explicit-any
   })).filter((c: any) => c.name || c.email || c.phone);
 }
+// tecnici: rubrica generale del service (non legata a un evento)
+// deno-lint-ignore no-explicit-any
+function cleanTechs(list: any) {
+  // deno-lint-ignore no-explicit-any
+  return (Array.isArray(list) ? list : []).slice(0, 200).map((c: any) => ({
+    id: /^[a-f0-9]{8}$/.test(c?.id || "") ? c.id : hex(randBytes(4)),
+    name: clip(c?.name, 80).trim(), title: clip(c?.title, 80).trim(), email: clip(c?.email, 120).trim(),
+    phone: clip(c?.phone, 30).replace(/[^\d+()\- ]/g, "").trim(), note: clip(c?.note, 300).trim(),
+    // deno-lint-ignore no-explicit-any
+  })).filter((c: any) => c.name || c.email || c.phone);
+}
 // calendario: copia di sola lettura di Google Calendar (indirizzo iCal segreto tenuto solo qui, mai nelle pagine)
 const ICAL_RE = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^\s?#]+\/basic\.ics$/;
 const CAL_STALE_MS = 15 * 60_000;
@@ -214,6 +225,12 @@ Deno.serve(async (req) => {
       return err(404, "Non trovato.");
     }
 
+    if (path === "/technicians") { // rubrica tecnici: solo per noi
+      const bad = await adminOk(req, ip); if (bad) return bad;
+      if (req.method === "GET") { let l: unknown = []; try { l = JSON.parse((await cfgGet("technicians")) || "[]"); } catch { /* vuota */ } return json(200, { technicians: cleanTechs(l) }); }
+      if (req.method === "PUT") { const b = await readJson(req); const l = cleanTechs(b.technicians); await cfgSet("technicians", JSON.stringify(l)); return json(200, { technicians: l }); }
+      return err(405, "Metodo non consentito.");
+    }
     if (path === "/calendar") { // calendario: solo per noi
       const bad = await adminOk(req, ip); if (bad) return bad;
       if (req.method === "GET") return json(200, await calState(url.searchParams.get("refresh") === "1"));
