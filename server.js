@@ -38,7 +38,7 @@ const INFO_DEFAULT = { indirizzo: '', mappa: '', montaggio: '', inizio: '', fine
 function cleanContacts(list) {
   return (Array.isArray(list) ? list : []).slice(0, 30).map((c) => ({
     id: /^[a-f0-9]{8}$/.test(c?.id || '') ? c.id : crypto.randomBytes(4).toString('hex'),
-    name: clip(c?.name, 80), agency: clip(c?.agency, 80).trim(), role: CONTACT_ROLES.includes(c?.role) ? c.role : 'agenzia',
+    name: clip(c?.name, 80), agency: clip(c?.agency, 80).trim(), title: clip(c?.title, 80).trim(), note: clip(c?.note, 300).trim(), role: CONTACT_ROLES.includes(c?.role) ? c.role : 'agenzia',
     email: clip(c?.email, 120).trim(), phone: clip(c?.phone, 30).replace(/[^\d+()\- ]/g, '').trim(),
     sentLink: isoOrEmpty(c?.sentLink), sentPin: isoOrEmpty(c?.sentPin),
   })).filter((c) => c.name || c.email || c.phone);

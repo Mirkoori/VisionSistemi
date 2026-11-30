@@ -76,10 +76,10 @@ function contattiGlobale() {
   const keys = [...groups.keys()].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
   app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', 'Divisi per agenzia', true) + '<div class="list">' + (keys.length ? keys.map((k) =>
     '<div class="card"><h3 style="margin-top:0">' + esc(k) + '</h3>' + groups.get(k).map(({ e, c }) =>
-      '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc([ROLE_NAMES[c.role], e.name].filter(Boolean).join(' · ')) + '</small>' +
+      '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc([c.title, ROLE_NAMES[c.role], e.name].filter(Boolean).join(' · ')) + '</small>' +
       (c.email ? '<small style="display:block"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a></small>' : '') +
-      (c.phone ? '<small style="display:block"><a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a></small>' : '') + '</div>' +
-      '<a class="btn small" href="#evento/' + esc(e.code) + '/contatti">Evento</a></div>').join('') + '</div>').join('')
+      (c.phone ? '<small style="display:block"><a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a></small>' : '') + (c.note ? '<small style="display:block">' + esc(c.note) + '</small>' : '') + '</div>' +
+      '<a class="btn small" href="#evento/' + esc(e.code) + '/contatto/' + esc(c.id) + '">Modifica</a></div>').join('') + '</div>').join('')
     : '<div class="card"><p class="empty">Ancora nessun contatto. Si aggiungono dentro ogni evento, con il nome dell\'agenzia.</p></div>') + '</div>';
 }
 
@@ -119,11 +119,11 @@ function waNumber(phone) {
 }
 
 function contactRow(e, c) {
-  const bits = [c.agency, ROLE_NAMES[c.role], c.email, c.phone].filter(Boolean).join(' · ');
+  const bits = [c.agency, c.title, ROLE_NAMES[c.role], c.email, c.phone].filter(Boolean).join(' · ');
   const sent = c.sentLink ? 'inviato ' + fmtSent(c.sentLink) : '';
   const open = sendPanel && sendPanel.code === e.code && sendPanel.id === c.id;
-  let h = '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc(bits) + '</small>' + (sent ? '<small style="display:block;color:var(--ok);font-weight:700">' + esc(sent) + '</small>' : '') + '</div>' +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn small primary" type="button" data-send="' + esc(e.code + ':' + c.id + ':link') + '">Invia</button>' +
+  let h = '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc(bits) + '</small>' + (c.note ? '<small style="display:block">' + esc(c.note) + '</small>' : '') + (sent ? '<small style="display:block;color:var(--ok);font-weight:700">' + esc(sent) + '</small>' : '') + '</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn small" href="#evento/' + esc(e.code) + '/contatto/' + esc(c.id) + '">Modifica</a><button class="btn small primary" type="button" data-send="' + esc(e.code + ':' + c.id + ':link') + '">Invia</button>' +
     '<button class="btn small danger" type="button" data-cdel="' + esc(e.code + ':' + c.id) + '">×</button></div></div>';
   if (open) h += sendPanelHtml(e, c);
   return h;
@@ -179,15 +179,21 @@ function contattiPage(code) {
   wire();
 }
 
-function nuovoContattoPage(code) {
+function nuovoContattoPage(code, id) {
   const e = findEvent(code); if (!e) return;
   const list = e.contacts || [];
-  app.innerHTML = heroBack('var(--c3)', 'Nuovo', 'Nuovo contatto', e.name, 'evento/' + code + '/contatti') + '<div class="list">' +
-    '<form class="card" data-cform="' + esc(code) + '" autocomplete="off"><label>Agenzia</label><input type="text" name="agency" maxlength="80" placeholder="Nome agenzia" value="' + esc(([...list].reverse().find((c) => c.agency) || {}).agency || '') + '">' +
-    '<label>Nome</label><input type="text" name="name" maxlength="80" placeholder="Nome e cognome">' +
-    '<label>Ruolo</label><select name="role" aria-label="Ruolo"><option value="agenzia">Referente agenzia (link + PIN)</option><option value="ospite">Relatore (sola lettura)</option><option value="tecnico">Service (link + PIN)</option></select>' +
-    '<label>Email</label><input type="email" name="email" maxlength="120" placeholder="Email"><label>Telefono</label><input type="tel" name="phone" maxlength="30" placeholder="Telefono (anche WhatsApp)">' +
-    '<div class="btns"><button class="btn primary" type="submit">Salva contatto</button></div><p class="msg" data-cmsg></p></form></div>';
+  const cur = id ? list.find((x) => x.id === id) : null;
+  if (id && !cur) { location.hash = '#evento/' + code + '/contatti'; return; }
+  const v = (k, d) => esc(cur ? cur[k] || '' : d || '');
+  const opt = (val, label) => '<option value="' + val + '"' + (cur && cur.role === val ? ' selected' : '') + '>' + label + '</option>';
+  app.innerHTML = heroBack('var(--c3)', cur ? 'Modifica' : 'Nuovo', cur ? 'Modifica contatto' : 'Nuovo contatto', e.name, 'evento/' + code + '/contatti') + '<div class="list">' +
+    '<form class="card" data-cform="' + esc(code) + '"' + (cur ? ' data-cid="' + esc(cur.id) + '"' : '') + ' autocomplete="off"><label>Agenzia</label><input type="text" name="agency" maxlength="80" placeholder="Nome agenzia" value="' + v('agency', ([...list].reverse().find((c) => c.agency) || {}).agency) + '">' +
+    '<label>Nome</label><input type="text" name="name" maxlength="80" placeholder="Nome e cognome" value="' + v('name') + '">' +
+    '<label>Mansione</label><input type="text" name="title" maxlength="80" placeholder="Es. Project manager, regia, produzione" value="' + v('title') + '">' +
+    '<label>Ruolo nell\'hub</label><select name="role" aria-label="Ruolo">' + opt('agenzia', 'Referente agenzia (link + PIN)') + opt('ospite', 'Relatore (sola lettura)') + opt('tecnico', 'Service (link + PIN)') + '</select>' +
+    '<label>Email</label><input type="email" name="email" maxlength="120" placeholder="Email" value="' + v('email') + '"><label>Telefono</label><input type="tel" name="phone" maxlength="30" placeholder="Telefono (anche WhatsApp)" value="' + v('phone') + '">' +
+    '<label>Note</label><textarea name="note" maxlength="300" rows="3" style="min-height:80px" placeholder="Orari, preferenze, altro da ricordare">' + v('note') + '</textarea>' +
+    '<div class="btns"><button class="btn primary" type="submit">' + (cur ? 'Salva modifiche' : 'Salva contatto') + '</button></div><p class="msg" data-cmsg></p></form></div>';
   wire();
 }
 
@@ -246,10 +252,11 @@ function wire() {
   // contatti: aggiunta
   app.querySelectorAll('form[data-cform]').forEach((f) => f.addEventListener('submit', async (ev) => {
     ev.preventDefault(); const code = f.dataset.cform, m = f.querySelector('[data-cmsg]'), d = new FormData(f);
-    const c = { agency: String(d.get('agency') || '').trim(), name: String(d.get('name') || '').trim(), role: d.get('role'), email: String(d.get('email') || '').trim(), phone: String(d.get('phone') || '').trim() };
+    const g = (k) => String(d.get(k) || '').trim(), cid = f.dataset.cid;
+    const c = { agency: g('agency'), name: g('name'), title: g('title'), role: d.get('role'), email: g('email'), phone: g('phone'), note: g('note') };
     if (!c.name && !c.email && !c.phone) { m.className = 'msg err'; m.textContent = 'Scrivi almeno un nome, un\'email o un telefono.'; return; }
     if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) { m.className = 'msg err'; m.textContent = 'L\'email non sembra corretta.'; return; }
-    try { await saveContacts(code, (l) => [...l, c]); location.hash = '#evento/' + code + '/contatti'; } catch (x) { m.className = 'msg err'; m.textContent = x.message; }
+    try { await saveContacts(code, (l) => (cid ? l.map((x) => (x.id === cid ? { ...x, ...c } : x)) : [...l, c])); location.hash = '#evento/' + code + '/contatti'; } catch (x) { m.className = 'msg err'; m.textContent = x.message; }
   }));
   app.querySelectorAll('[data-cdel]').forEach((b) => b.addEventListener('click', async () => {
     if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Elimina?'; setTimeout(() => { delete b.dataset.arm; b.textContent = '×'; }, 3000); return; }
@@ -305,7 +312,8 @@ function route() {
   else if (r.startsWith('tool/')) toolPage(r.slice(5));
   else if (r.startsWith('evento/')) {
     const [, code, sub] = r.split('/');
-    if (sub === 'contatti') contattiPage(code); else if (sub === 'nuovo-contatto') nuovoContattoPage(code); else if (sub === 'link') linkPage(code); else eventoPage(code);
+    const [, , , cid] = r.split('/');
+    if (sub === 'contatti') contattiPage(code); else if (sub === 'nuovo-contatto') nuovoContattoPage(code); else if (sub === 'contatto') nuovoContattoPage(code, cid); else if (sub === 'link') linkPage(code); else eventoPage(code);
   }
   else if (r === 'nuovo') nuovoEvento();
   else (routes[r] || home)();

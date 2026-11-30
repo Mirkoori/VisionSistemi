@@ -313,9 +313,10 @@ test('contatti: il nome agenzia viene salvato', async () => {
   const s = await setup();
   try {
     const r = await s.make();
-    const res = await fetch(`${s.base}/api/events/${r.code}`, { method: 'PUT', headers: { 'x-admin-pin': 'segreto', 'content-type': 'application/json' }, body: JSON.stringify({ contacts: [{ name: 'Anna', agency: '  Acme Eventi ', role: 'agenzia' }] }) });
+    const res = await fetch(`${s.base}/api/events/${r.code}`, { method: 'PUT', headers: { 'x-admin-pin': 'segreto', 'content-type': 'application/json' }, body: JSON.stringify({ contacts: [{ name: 'Anna', agency: '  Acme Eventi ', role: 'agenzia', title: ' Project manager ', note: 'Preferisce WhatsApp' }] }) });
     const j = await res.json();
     assert.equal(j.contacts[0].agency, 'Acme Eventi');
+    assert.equal(j.contacts[0].title, 'Project manager'); assert.equal(j.contacts[0].note, 'Preferisce WhatsApp');
   } finally { await s.close(); }
 });
 

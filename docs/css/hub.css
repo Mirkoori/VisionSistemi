@@ -65,7 +65,7 @@ label:first-child { margin-top: 0; }
 input[type=text], input[type=date], input[type=time], input[type=tel], input[type=password], input[type=url], input[type=email], textarea, select {
   width: 100%; border: 2px solid var(--line); background: var(--card); border-radius: 4px; padding: 11px 13px; font-weight: 600;
 }
-textarea { min-height: 150px; resize: vertical; }
+textarea { min-height: 150px; width: 100%; border: 2px solid var(--line); background: var(--card); border-radius: 4px; padding: 11px 13px; font-weight: 600; resize: vertical; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid var(--ink); background: var(--card); color: var(--ink); border-radius: 4px; padding: 11px 18px; font-weight: 800; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; text-decoration: none; }
 .btn.primary { background: var(--ink); color: var(--card); }
 .btn.small { padding: 7px 13px; font-size: 11px; } .btn.danger { border-color: var(--bad); color: var(--bad); }
