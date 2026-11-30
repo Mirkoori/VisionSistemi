@@ -1,3 +1,4 @@
+import { createSlide } from './slide.js';
 import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
@@ -54,7 +55,7 @@ function home() {
   app.innerHTML = '<div class="hero plain"><div class="topbar"><span class="tag">Service audio video</span>' +
     '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
     '<nav class="stack">' +
-    '<a class="wcard c3" href="#altro"><div class="top"><span class="n">03</span><h2>Altro</h2>' + icons.arrow + '</div><p class="s">Presto altre cose utili</p></a>' +
+    '<a class="wcard c3" href="#slide"><div class="top"><span class="n">03</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
     '<a class="wcard c2" href="#tools"><div class="top"><span class="n">02</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
     '<a class="wcard c1 last" href="#eventi"><div class="top"><span class="n">01</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p><div class="fig">' + next + (next === 1 ? ' attivo' : ' attivi') + '</div></a></nav>';
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
@@ -272,14 +273,14 @@ function toolPage(id) {
     '<div class="btns"><a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a></div></div></div>';
 }
 
-function altro() {
-  app.innerHTML = hero('var(--c3)', '03 · Altro', 'Altro', 'Spazio per le prossime idee', true) + '<div class="list"><div class="card"><p class="empty">Qui metteremo le altre cose utili al service.</p></div></div>';
-}
-
-const routes = { eventi, tools, altro };
+const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
+const routes = { eventi, tools };
 function route() {
   const r = location.hash.replace('#', '');
-  if (r.startsWith('tool/')) toolPage(r.slice(5));
+  slide.stop();
+  if (r === 'slide') slide.choose();
+  else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
+  else if (r.startsWith('tool/')) toolPage(r.slice(5));
   else if (r.startsWith('evento/')) {
     const [, code, sub] = r.split('/');
     if (sub === 'contatti') contattiPage(code); else if (sub === 'nuovo-contatto') nuovoContattoPage(code); else if (sub === 'link') linkPage(code); else eventoPage(code);

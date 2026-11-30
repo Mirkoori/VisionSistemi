@@ -63,7 +63,9 @@ async function load(code: string): Promise<Ev | null> {
   return data ? data.data : null;
 }
 async function save(ev: Ev) { await sb.from("hub_events").upsert({ code: ev.code, data: ev, updated_at: new Date().toISOString() }); }
-const eventBytes = (ev: Ev) => ev.files.reduce((n: number, f: Ev) => n + f.size, 0);
+const eventBytes = (ev: Ev) => ev.files.reduce((n: number, f: Ev) => n + f.size, 0) + (ev.slides || []).reduce((n: number, f: Ev) => n + f.size, 0);
+// cartella di destinazione sul master: solo lettere, numeri, spazi e trattini (niente percorsi)
+const cleanFolder = (v: unknown) => String(v || "").replace(/[^\p{L}\p{N} _.\-]/gu, "").replace(/^[. ]+|[. ]+$/g, "").slice(0, 60);
 const isExpired = (ev: Ev) => ev.purged || today() > ev.expiresAt;
 function logAdd(ev: Ev, role: string, action: string, detail = "") {
   ev.log.push({ at: new Date().toISOString(), role, action, detail: clip(detail, 120) });
@@ -72,7 +74,7 @@ function logAdd(ev: Ev, role: string, action: string, detail = "") {
 async function purge(ev: Ev) {
   const { data } = await sb.storage.from(BUCKET).list(ev.code, { limit: 1000 });
   if (data?.length) await sb.storage.from(BUCKET).remove(data.map((f) => `${ev.code}/${f.name}`));
-  ev.files = []; ev.purged = true; await save(ev);
+  ev.files = []; ev.slides = []; ev.purged = true; await save(ev);
 }
 
 function publicEvent(ev: Ev, role: string) {
@@ -120,6 +122,61 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     const path = url.pathname.replace(/^\/(functions\/v1\/)?hub-evento/, "") || "/";
     const ip = ipOf(req);
+
+    // centro slide: i PC "slave" mandano i file, il PC "master" li scarica nella sua cartella. Solo per noi (PIN di amministrazione).
+    const sm = /^\/events\/([A-Z0-9]+)\/slides(?:\/(upload-url|done|[a-f0-9]{16}))?(?:\/(delivered))?$/.exec(path);
+    if (sm) {
+      const bad = await adminOk(req, ip); if (bad) return bad;
+      const sev = await load(sm[1]); if (!sev) return err(404, "Evento non trovato.");
+      if (isExpired(sev)) return err(410, "Evento concluso.");
+      sev.slides = sev.slides || [];
+      const what = sm[2], sub = sm[3];
+      if (!what && req.method === "GET") return json(200, { slides: sev.slides });
+      if (what === "upload-url" && req.method === "POST") {
+        const b = await readJson(req);
+        const name = clip(String(b.name || "").split(/[\\/]/).pop(), 200) || "file";
+        const ext = (name.split(".").pop() || "").toLowerCase();
+        if (!name.includes(".") || !ALLOWED_EXT.has(ext)) return err(415, "Tipo di file non consentito: " + (name.includes(".") ? ext : "senza estensione") + ".");
+        const size = Number(b.size) || 0;
+        if (size > MAX_FILE_MB * 1048576) return err(413, `File troppo grande (massimo ${MAX_FILE_MB} MB in questa versione di prova).`);
+        if (eventBytes(sev) + size > QUOTA_MB * 1048576) return err(413, "Spazio dell'evento esaurito.");
+        const id = hex(randBytes(8));
+        const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(`${sev.code}/${id}`);
+        if (error || !data) return err(500, "Impossibile preparare il caricamento.");
+        return json(200, { id, url: data.signedUrl });
+      }
+      if (what === "done" && req.method === "POST") {
+        const b = await readJson(req);
+        if (!/^[a-f0-9]{16}$/.test(b.id || "")) return err(400, "Richiesta non valida.");
+        if (sev.slides.some((x: Ev) => x.id === b.id)) return json(200, { ok: true });
+        const name = clip(String(b.name || "").split(/[\\/]/).pop(), 200) || "file";
+        if (!ALLOWED_EXT.has((name.split(".").pop() || "").toLowerCase())) return err(415, "Tipo di file non consentito.");
+        const { data: objs } = await sb.storage.from(BUCKET).list(sev.code, { search: b.id, limit: 5 });
+        const obj = objs?.find((o) => o.name === b.id);
+        if (!obj) return err(400, "Il file non è arrivato.");
+        const size = Number(obj.metadata?.size ?? obj.metadata?.contentLength ?? 0);
+        if (size > MAX_FILE_MB * 1048576 || eventBytes(sev) + size > QUOTA_MB * 1048576) {
+          await sb.storage.from(BUCKET).remove([`${sev.code}/${b.id}`]);
+          return err(413, "File troppo grande o spazio esaurito.");
+        }
+        const rec = { id: b.id, name, size, folder: cleanFolder(b.folder), from: clip(b.from, 40).trim() || "PC", at: new Date().toISOString(), deliveredAt: "" };
+        sev.slides.push(rec); logAdd(sev, "service", "slide inviata", name); await save(sev);
+        return json(201, { slide: rec });
+      }
+      if (what && /^[a-f0-9]{16}$/.test(what)) {
+        const i = sev.slides.findIndex((x: Ev) => x.id === what);
+        if (i < 0) return err(404, "File non trovato.");
+        const rec = sev.slides[i];
+        if (sub === "delivered" && req.method === "POST") { rec.deliveredAt = new Date().toISOString(); await save(sev); return json(200, { slide: rec }); }
+        if (!sub && req.method === "DELETE") { await sb.storage.from(BUCKET).remove([`${sev.code}/${rec.id}`]); sev.slides.splice(i, 1); await save(sev); return json(200, { ok: true }); }
+        if (!sub && req.method === "GET") {
+          const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(`${sev.code}/${rec.id}`, 300);
+          if (error || !data) return err(404, "File non trovato.");
+          return json(200, { url: data.signedUrl, name: rec.name });
+        }
+      }
+      return err(404, "Non trovato.");
+    }
 
     const ce = /^\/events\/([A-Z0-9]+)$/.exec(path);
     if (ce && req.method === "PUT") { // contatti dell'evento: solo per noi

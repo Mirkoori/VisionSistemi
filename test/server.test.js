@@ -333,3 +333,44 @@ test('info: indirizzo e mappa si salvano, la mappa solo se è un link', async ()
     assert.equal(list.events[0].info.indirizzo, 'Via Roma 1, Bologna');
   } finally { await s.close(); }
 });
+
+test('centro slide: lo slave invia, il master scarica e conferma; serve il PIN di amministrazione', async () => {
+  const s = await setup();
+  try {
+    const r = await s.make();
+    const adm = { 'x-admin-pin': 'segreto', 'content-type': 'application/json' };
+    const base = `${s.base}/api/events/${r.code}/slides`;
+    const post = (sub, body) => fetch(base + sub, { method: 'POST', headers: adm, body: JSON.stringify(body || {}) });
+    // senza PIN niente
+    assert.equal((await fetch(base)).status, 401);
+    assert.equal((await fetch(base, { headers: { 'x-admin-pin': 'no' } })).status, 401);
+    // tipo non consentito
+    assert.equal((await post('/upload-url', { name: 'virus.exe', size: 5 })).status, 415);
+    // lo slave invia due file (da due PC diversi)
+    const send = async (name, content, from, folder) => {
+      const u = await (await post('/upload-url', { name, size: content.length })).json();
+      assert.equal((await fetch(s.base + u.url, { method: 'PUT', body: content })).status, 200);
+      return post('/done', { id: u.id, name, from, folder });
+    };
+    assert.equal((await send('rossi.pptx', 'AAAAA', 'PC regia', '../Sessione 1/..')).status, 201);
+    assert.equal((await send('bianchi.pdf', 'BBB', 'PC sala B', '')).status, 201);
+    const list = (await (await fetch(base, { headers: adm })).json()).slides;
+    assert.equal(list.length, 2);
+    assert.equal(list[0].folder, 'Sessione 1'); // niente percorsi
+    assert.equal(list[0].from, 'PC regia');
+    assert.equal(list[0].deliveredAt, '');
+    // il master scarica
+    const dl = await fetch(`${base}/${list[0].id}`, { headers: adm });
+    assert.equal(dl.status, 200);
+    assert.equal(await dl.text(), 'AAAAA');
+    // e conferma
+    const ok = await (await post(`/${list[0].id}/delivered`)).json();
+    assert.ok(ok.slide.deliveredAt);
+    // i file delle slide non compaiono tra i materiali dell'agenzia
+    const ag = await (await s.call(r.code, r.links.agenzia)).json();
+    assert.equal(ag.files.length, 0);
+    // eliminazione
+    assert.equal((await fetch(`${base}/${list[1].id}`, { method: 'DELETE', headers: adm })).status, 200);
+    assert.equal((await (await fetch(base, { headers: adm })).json()).slides.length, 1);
+  } finally { await s.close(); }
+});

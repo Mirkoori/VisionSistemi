@@ -32,6 +32,8 @@ const EDIT_ROLES = new Set(['agenzia', 'tecnico']);
 
 const CONTACT_ROLES = ['agenzia', 'ospite', 'tecnico'];
 const isoOrEmpty = (v) => (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || '')) ? String(v) : '');
+// cartella di destinazione sul master: solo lettere, numeri, spazi e trattini (niente percorsi)
+const cleanFolder = (v) => String(v || '').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60);
 const INFO_DEFAULT = { indirizzo: '', mappa: '', montaggio: '', inizio: '', fine: '', referente: '', telefono: '', note: '' };
 function cleanContacts(list) {
   return (Array.isArray(list) ? list : []).slice(0, 30).map((c) => ({
@@ -105,7 +107,7 @@ export function createHubServer({
     for (const r of ['agenzia', 'tecnico', 'ospite']) if (safeEqual(m[1], ev.tokens[r])) return r;
     return null;
   }
-  const eventBytes = (ev) => ev.files.reduce((n, f) => n + f.size, 0);
+  const eventBytes = (ev) => ev.files.reduce((n, f) => n + f.size, 0) + (ev.slides || []).reduce((n, f) => n + f.size, 0);
 
   function publicEvent(ev, role) {
     const pf = ev.files.find((f) => f.kind === 'programma');
@@ -127,7 +129,7 @@ export function createHubServer({
   const isExpired = (ev) => ev.purged || today() > ev.expiresAt;
   function purge(ev) {
     fs.rm(path.join(uploadsDir, ev.code), { recursive: true, force: true }, () => {});
-    ev.files = []; ev.purged = true; save();
+    ev.files = []; ev.slides = []; ev.purged = true; save();
   }
   function sweep() { for (const ev of Object.values(events)) if (!ev.purged && today() > ev.expiresAt) purge(ev); }
   sweep(); const sweeper = setInterval(sweep, 3600_000); sweeper.unref();
@@ -250,6 +252,52 @@ export function createHubServer({
       };
       saveNow();
       return send(res, 201, { code, links: events[code].tokens, pins: events[code].pins, expiresAt: events[code].expiresAt });
+    }
+    // centro slide: i PC "slave" mandano i file al server, il PC "master" li scarica nella sua cartella. Solo per noi (PIN di amministrazione).
+    const sm = /^\/api\/events\/([A-Z0-9]+)\/slides(?:\/(upload-url|done|[a-f0-9]{16}))?(?:\/(delivered))?$/.exec(url.pathname);
+    if (sm) {
+      if (!adminGate()) return;
+      const sev = events[sm[1]]; if (!sev) return err(res, 404, 'Evento non trovato.');
+      if (isExpired(sev)) return err(res, 410, 'Evento concluso.');
+      sev.slides = sev.slides || [];
+      const what = sm[2], sub = sm[3];
+      if (!what && req.method === 'GET') return send(res, 200, { slides: sev.slides });
+      if (what === 'upload-url' && req.method === 'POST') {
+        const b = await readJson(req);
+        const name = clip(path.basename(String(b.name || '').replace(/\\/g, '/')), 200) || 'file';
+        const ext = path.extname(name).slice(1).toLowerCase();
+        if (!ALLOWED_EXT.has(ext)) return err(res, 415, 'Tipo di file non consentito: ' + (ext || 'senza estensione') + '.');
+        const size = Number(b.size) || 0;
+        if (size > maxFileMb * 1048576) return err(res, 413, 'File troppo grande (massimo ' + maxFileMb + ' MB).');
+        if (eventBytes(sev) + size > eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
+        const id = crypto.randomBytes(8).toString('hex');
+        pending.set(id, { code: sev.code, at: Date.now() });
+        return send(res, 200, { id, url: '/api/put/' + id });
+      }
+      if (what === 'done' && req.method === 'POST') {
+        const b = await readJson(req);
+        if (!/^[a-f0-9]{16}$/.test(b.id || '')) return err(res, 400, 'Richiesta non valida.');
+        if (sev.slides.some((x) => x.id === b.id)) return send(res, 200, { ok: true });
+        const name = clip(path.basename(String(b.name || '').replace(/\\/g, '/')), 200) || 'file';
+        if (!ALLOWED_EXT.has(path.extname(name).slice(1).toLowerCase())) return err(res, 415, 'Tipo di file non consentito.');
+        let st; try { st = fs.statSync(path.join(uploadsDir, sev.code, b.id)); } catch { return err(res, 400, 'Il file non è arrivato.'); }
+        const rec = { id: b.id, name, size: st.size, folder: cleanFolder(b.folder), from: clip(b.from, 40).trim() || 'PC', at: new Date().toISOString(), deliveredAt: '' };
+        sev.slides.push(rec); logAdd(sev, 'service', 'slide inviata', rec.name); save();
+        return send(res, 201, { slide: rec });
+      }
+      if (what && /^[a-f0-9]{16}$/.test(what)) {
+        const i = sev.slides.findIndex((x) => x.id === what);
+        if (i < 0) return err(res, 404, 'File non trovato.');
+        const rec = sev.slides[i], p = path.join(uploadsDir, sev.code, rec.id);
+        if (sub === 'delivered' && req.method === 'POST') { rec.deliveredAt = new Date().toISOString(); save(); return send(res, 200, { slide: rec }); }
+        if (!sub && req.method === 'DELETE') { fs.rm(p, { force: true }, () => {}); sev.slides.splice(i, 1); save(); return send(res, 200, { ok: true }); }
+        if (!sub && req.method === 'GET') {
+          if (!fs.existsSync(p)) return err(res, 404, 'File non trovato.');
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': rec.size, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+          return fs.createReadStream(p).pipe(res);
+        }
+      }
+      return err(res, 404, 'Non trovato.');
     }
     const pm = /^\/api\/put\/([a-f0-9]{16})$/.exec(url.pathname);
     if (pm && req.method === 'PUT') return handlePut(req, res, pm[1]);
