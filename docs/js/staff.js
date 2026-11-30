@@ -1,5 +1,5 @@
-import { createSlide } from './slide.js?v=mx3gtepi';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3gtepi';
+import { createSlide } from './slide.js?v=mx3gworx';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3gworx';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -36,12 +36,12 @@ async function adminApi(method, body, sub = '') {
 
 const LOGO = 'https://www.visionsistemi.com/wp-content/uploads/2025/08/VISION_SISTEMI_LOGO.webp';
 // logo preso dal sito di Vision Sistemi; se non si carica resta il nome in testo
-const vlogo = () => '<img class="vlogo" src="' + LOGO + '" alt="Vision Sistemi" height="30">';
+const vlogo = (big) => '<img class="vlogo' + (big ? ' big' : '') + '" src="' + LOGO + '" alt="Vision Sistemi">';
 function logoFallback() {
   app.querySelectorAll('img.vlogo').forEach((i) => i.addEventListener('error', () => { const t = document.createElement('span'); t.className = 'tag'; t.textContent = 'Vision Sistemi'; i.replaceWith(t); }, { once: true }));
 }
 function lock(msg) {
-  app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Evento</h1>' +
+  app.innerHTML = '<div class="hero plain">' + vlogo(true) + '<h1 class="big">Hub<br>Evento</h1>' +
     '<p class="sub">Area riservata</p></div><div class="list"><form class="card" id="lf" autocomplete="off"><label for="ap">PIN di amministrazione</label>' +
     '<input type="password" id="ap" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><div class="btns"><button class="btn primary" type="submit">Entra</button></div>' +
     '<p class="msg' + (msg ? ' err' : '') + '" id="lm" role="status">' + esc(msg || '') + '</p></form>' +
@@ -59,8 +59,8 @@ const hero = (color, section, title, sub, back) => '<div class="hero" style="bac
 
 function home() {
   const next = events.filter((e) => !e.purged).length;
-  app.innerHTML = '<div class="hero plain"><div class="topbar">' + vlogo() +
-    '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
+  app.innerHTML = '<div class="hero plain"><div class="topbar"><span></span>' +
+    '<button class="btn small" type="button" id="out">Esci</button></div>' + vlogo(true) + '<h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
     '<nav class="stack">' +
     '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">01</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia</p></a>' +
     '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p><div class="fig">' + next + (next === 1 ? ' attivo' : ' attivi') + '</div></a>' +

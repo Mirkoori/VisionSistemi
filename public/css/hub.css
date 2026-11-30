@@ -85,5 +85,5 @@ textarea { min-height: 150px; resize: vertical; }
 input[type=file] { font-weight: 600; max-width: 100%; }
 input[type=file]::file-selector-button { font: 800 12px var(--f); letter-spacing: .06em; text-transform: uppercase; border: 2px solid var(--ink); background: transparent; border-radius: 4px; padding: 9px 16px; margin-right: 10px; cursor: pointer; }
 
-.vlogo{display:block;height:30px;width:auto;max-width:60%}
-.topbar .vlogo{margin:0}
+.vlogo{display:block;height:48px;width:auto;max-width:70%;margin:0 0 14px}
+.vlogo.big{height:64px}
