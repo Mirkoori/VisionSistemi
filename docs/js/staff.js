@@ -1,5 +1,5 @@
-import { createSlide } from './slide.js?v=mx3grkak';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3grkak';
+import { createSlide } from './slide.js?v=mx3gtepi';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3gtepi';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -62,11 +62,30 @@ function home() {
   app.innerHTML = '<div class="hero plain"><div class="topbar">' + vlogo() +
     '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
     '<nav class="stack">' +
+    '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">01</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia</p></a>' +
+    '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p><div class="fig">' + next + (next === 1 ? ' attivo' : ' attivi') + '</div></a>' +
     '<a class="wcard c3" href="#slide"><div class="top"><span class="n">03</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
-    '<a class="wcard c2" href="#tools"><div class="top"><span class="n">02</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
-    '<a class="wcard c1 last" href="#eventi"><div class="top"><span class="n">01</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p><div class="fig">' + next + (next === 1 ? ' attivo' : ' attivi') + '</div></a></nav>';
+    '<a class="wcard c2 last" href="#tools"><div class="top"><span class="n">04</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a></nav>';
   logoFallback();
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
+}
+
+// wallet Contatti: tutti i referenti degli eventi, divisi per agenzia
+function contattiGlobale() {
+  const groups = new Map();
+  events.filter((e) => !e.purged).forEach((e) => (e.contacts || []).forEach((c) => {
+    const k = (c.agency || '').trim() || 'Senza agenzia';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({ e, c });
+  }));
+  const keys = [...groups.keys()].sort((a, b) => (a === 'Senza agenzia') - (b === 'Senza agenzia') || a.localeCompare(b, 'it'));
+  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', 'Divisi per agenzia', true) + '<div class="list">' + (keys.length ? keys.map((k) =>
+    '<div class="card"><h3 style="margin-top:0">' + esc(k) + '</h3>' + groups.get(k).map(({ e, c }) =>
+      '<div class="row" style="align-items:flex-start"><div class="t"><b>' + esc(c.name || c.email || c.phone) + '</b><small>' + esc([ROLE_NAMES[c.role], e.name].filter(Boolean).join(' · ')) + '</small>' +
+      (c.email ? '<small style="display:block"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a></small>' : '') +
+      (c.phone ? '<small style="display:block"><a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a></small>' : '') + '</div>' +
+      '<a class="btn small" href="#evento/' + esc(e.code) + '/contatti">Evento</a></div>').join('') + '</div>').join('')
+    : '<div class="card"><p class="empty">Ancora nessun contatto. Si aggiungono dentro ogni evento, con il nome dell\'agenzia.</p></div>') + '</div>';
 }
 
 function linkLine(label, url, pin, i) {
@@ -195,7 +214,7 @@ async function saveContacts(code, mutate) {
 function rerender() { route(); } // ridisegna la pagina corrente
 
 function eventi() {
-  app.innerHTML = hero('var(--c1)', '01 · Eventi', 'Eventi', 'Un evento, un link, un portale', true) + '<div class="list">' +
+  app.innerHTML = hero('var(--c1)', '02 · Eventi', 'Eventi', 'Un evento, un link, un portale', true) + '<div class="list">' +
     '<a class="btn primary" href="#nuovo" style="display:block;text-align:center;margin-bottom:6px">Crea evento</a>' +
     (events.length ? events.map((e) => {
       const meta = [e.date && dayShort(e.date), e.venue].filter(Boolean).join(' · ');
@@ -267,7 +286,7 @@ function wirePanel() {
 }
 
 function tools() {
-  app.innerHTML = hero('var(--c2)', '02 · Tools', 'Tools', 'Gli strumenti del service', true) + '<div class="list"><div class="card">' +
+  app.innerHTML = hero('var(--c2)', '04 · Tools', 'Tools', 'Gli strumenti del service', true) + '<div class="list"><div class="card">' +
     TOOLS.map((t) => '<div class="row"><div class="t"><b>' + esc(t.name) + '</b><small>' + esc(t.note) + '</small></div>' +
       (t.help ? '<a class="btn small primary" href="#tool/' + esc(t.id) + '">Apri</a>' : '<a class="btn small primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">Apri</a>') + '</div>').join('') + '</div></div>';
 }
@@ -282,7 +301,7 @@ function toolPage(id) {
 }
 
 const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
-const routes = { eventi, tools };
+const routes = { eventi, tools, contatti: contattiGlobale };
 function route() {
   const r = location.hash.replace('#', '');
   slide.stop();
