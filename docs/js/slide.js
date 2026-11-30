@@ -2,7 +2,7 @@
    - slave: il PC da cui si caricano le slide (anche più PC insieme)
    - master: il PC in onda; scarica i file nella sua cartella e li tiene lì.
    Niente rete locale e niente cartelle condivise: tutto passa dal server. Solo per noi (PIN di amministrazione). */
-import { esc, fmtSize, API } from './util.js?v=mx3ge9xj';
+import { esc, fmtSize, API } from './util.js?v=mx3gi2z3';
 
 export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   let timer = null;
@@ -63,16 +63,16 @@ export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   function putFile(code, file, folder, from, onProgress) {
     return new Promise(async (resolve, reject) => {
       try {
-        // controllo che il telefono riesca a leggere il file (es. file di Drive non ancora scaricato)
-        try { await file.slice(0, 1).arrayBuffer(); } catch { return reject(new Error('Il telefono non riesce a leggere "' + file.name + '". Se è su Drive o nel cloud, scaricalo prima sul telefono.')); }
+        // copio il file in memoria: i file scelti da Drive su Android spesso non si possono inviare direttamente
+        let data; try { data = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }); } catch { return reject(new Error('Il telefono non riesce a leggere "' + file.name + '". Scaricalo prima sul telefono (Drive > Scarica) e riprova.')); }
         const j1 = await sl(code, 'POST', '/upload-url', { name: file.name, size: file.size });
         const url = new URL(j1.url, API.startsWith('http') ? API + '/' : location.href).href;
         const x = new XMLHttpRequest();
         x.open('PUT', url);
-        let payload = file;
+        let payload = data;
         if (url.includes('/storage/v1/')) { // Supabase: stesso formato del client ufficiale (multipart)
-          payload = new FormData(); payload.append('cacheControl', '3600'); payload.append('', file);
-        } else x.setRequestHeader('content-type', file.type || 'application/octet-stream');
+          payload = new FormData(); payload.append('cacheControl', '3600'); payload.append('', data, file.name);
+        } else x.setRequestHeader('content-type', data.type);
         x.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
         x.onerror = () => reject(new Error('Connessione interrotta (rete o file non leggibile). Riprova; se si ripete, prova con un file salvato sul telefono.'));
         x.onload = async () => {

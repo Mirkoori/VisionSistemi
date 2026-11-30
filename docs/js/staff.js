@@ -1,5 +1,5 @@
-import { createSlide } from './slide.js?v=mx3ge9xj';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3ge9xj';
+import { createSlide } from './slide.js?v=mx3gi2z3';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3gi2z3';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
