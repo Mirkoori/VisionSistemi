@@ -2,13 +2,28 @@
    - slave: il PC da cui si caricano le slide (anche più PC insieme)
    - master: il PC in onda; scarica i file nella sua cartella e li tiene lì.
    Niente rete locale e niente cartelle condivise: tutto passa dal server. Solo per noi (PIN di amministrazione). */
-import { esc, fmtSize, API } from './util.js?v=mx3fz5qh';
+import { esc, fmtSize, API } from './util.js?v=mx3g9y6b';
 
 export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
   let timer = null;
-  const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+  const stop = () => { if (timer) { timer(); timer = null; } document.title = baseTitle; };
+  const baseTitle = document.title;
   const back = (color, section, title, sub, to) => hero(color, section, title, sub, true).replace('data-go=""', 'data-go="' + to + '"');
   const supportsFolder = typeof window.showDirectoryPicker === 'function';
+  /* Ticker in un Web Worker: nelle schede in background i timer normali vengono rallentati dal browser. */
+  const ticker = (fn, ms) => {
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),' + ms + ')'], { type: 'text/javascript' }));
+      const w = new Worker(url); w.onmessage = fn;
+      return () => { w.terminate(); URL.revokeObjectURL(url); };
+    } catch { const i = setInterval(fn, ms); return () => clearInterval(i); }
+  };
+  /* Ricordo la cartella scelta (IndexedDB) per non doverla riselezionare ogni volta. */
+  const idb = () => new Promise((ok, ko) => { const r = indexedDB.open('hub-slide', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+  const saved = {
+    async get() { try { const d = await idb(); return await new Promise((ok) => { const q = d.transaction('h').objectStore('h').get('dir'); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch { return null; } },
+    async set(h) { try { const d = await idb(); d.transaction('h', 'readwrite').objectStore('h').put(h, 'dir'); } catch { /* ignora */ } },
+  };
 
   async function sl(code, method = 'GET', sub = '', body) {
     const r = await fetch(API + '/events/' + code + '/slides' + sub, {
@@ -95,24 +110,32 @@ export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
       if (ok === files.length) { m.className = 'msg ok'; m.textContent = ok === 1 ? 'File inviato.' : ok + ' file inviati.'; $('#ff').value = ''; }
       showList();
     });
-    showList(); timer = setInterval(showList, 4000);
+    showList(); timer = ticker(showList, 4000);
   }
 
   /* ---- master: scarica nella cartella scelta ---- */
   function master(code) {
     stop();
     const e = evOf(code); if (!e) { location.hash = '#slide'; return; }
-    let dir = null, dirName = '', slides = []; const state = new Map(); const busy = new Set();
+    let dir = null, dirName = '', prev = null, slides = []; const state = new Map(); const busy = new Set();
     app.innerHTML = back('var(--c1)', 'Master', 'Master', e.name, 'slide/' + code) + '<div class="list">' +
       '<div class="card" id="mc"></div><div class="card"><h3 style="margin-top:0">Slide ricevute</h3><div id="sl"><p class="empty">Carico…</p></div></div></div>';
     const $ = (s) => app.querySelector(s);
+    const use = (h) => { dir = h; dirName = h.name; prev = null; saved.set(h); head(); sync(); };
     const head = () => {
-      $('#mc').innerHTML = supportsFolder
-        ? (dir ? '<p class="msg" style="margin:0;color:var(--ok)">In ascolto. Le slide arrivano in: <b>' + esc(dirName) + '</b></p><p class="msg" style="font-weight:500;color:var(--muted)">Tieni questa pagina aperta sul PC in onda.</p><div class="btns"><button class="btn small" id="pick" type="button">Cambia cartella</button></div>'
-          : '<p class="msg" style="margin:0">Scegli la cartella dove salvare le slide. Il browser ti chiederà il permesso una volta.</p><div class="btns"><button class="btn primary" id="pick" type="button">Scegli cartella</button></div>')
-        : '<p class="msg err" style="margin:0">Questo browser non può scrivere in una cartella. Per il salvataggio automatico usa Chrome o Edge su computer. Intanto puoi scaricare i file a mano dall\'elenco.</p>';
+      $('#mc').innerHTML = !supportsFolder
+        ? '<p class="msg err" style="margin:0">Questo browser non può scrivere in una cartella. Per il salvataggio automatico usa Chrome o Edge su computer. Intanto puoi scaricare i file a mano dall\'elenco.</p>'
+        : dir
+          ? '<p class="msg" style="margin:0;color:var(--ok)">In ascolto. Le slide arrivano nella cartella:</p><p style="font-size:22px;font-weight:800;margin:6px 0">' + esc(dirName) + '</p>' +
+            '<p class="msg" style="font-weight:500;color:var(--muted)">Puoi dimenticarti di questa pagina: lasciala aperta (anche ridotta a icona o in un\'altra scheda) e tieni il PC acceso. Per aprire le slide ai relatori vai in questa cartella da Esplora file / Finder: è sul Desktop o dove l\'hai scelta.</p><div class="btns"><button class="btn small" id="pick" type="button">Cambia cartella</button></div>'
+          : prev
+            ? '<p class="msg" style="margin:0">Ultima cartella usata: <b>' + esc(prev.name) + '</b></p><div class="btns"><button class="btn primary" id="reuse" type="button">Usa ' + esc(prev.name) + '</button><button class="btn small" id="pick" type="button">Scegli un\'altra</button></div>'
+            : '<p class="msg" style="margin:0">Scegli la cartella dove salvare le slide (consiglio: creane una sul Desktop, es. "Slide evento"). Il browser ti chiederà il permesso una volta.</p><div class="btns"><button class="btn primary" id="pick" type="button">Scegli cartella</button></div>';
       const p = $('#pick'); if (p) p.addEventListener('click', async () => {
-        try { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); dirName = dir.name; head(); sync(); } catch { /* annullato */ }
+        try { use(await window.showDirectoryPicker({ id: 'hub-slide', mode: 'readwrite', startIn: 'desktop' })); } catch { /* annullato */ }
+      });
+      const r = $('#reuse'); if (r) r.addEventListener('click', async () => {
+        try { if ((await prev.requestPermission({ mode: 'readwrite' })) === 'granted') use(prev); } catch { /* negato */ }
       });
     };
     const free = async (parent, name) => { // se esiste già, aggiunge (2), (3)…
@@ -168,10 +191,13 @@ export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
     async function sync() {
       try {
         slides = (await sl(code)).slides; paint();
+        const todo = slides.filter((x) => !x.deliveredAt && (state.get(x.id) || {}).t !== 'ok').length;
+        document.title = (todo ? '(' + todo + ') Scarico… ' : '✓ Master · ') + e.name;
         if (dir) for (const s of slides) if (!s.deliveredAt && !busy.has(s.id) && !(state.get(s.id) || {}).t) await saveToFolder(s);
       } catch (x) { if (!x.locked && $('#sl')) $('#sl').innerHTML = '<p class="empty">' + esc(x.message) + '</p>'; }
     }
-    head(); sync(); timer = setInterval(sync, 3000);
+    head(); sync(); timer = ticker(sync, 3000);
+    saved.get().then((h) => { if (h && !dir) { prev = h; head(); } });
   }
 
   return { choose, role, slave, master, stop };
