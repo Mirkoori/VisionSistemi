@@ -1,5 +1,5 @@
-import { createSlide } from './slide.js?v=mx3i7i7r';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3i7i7r';
+import { createSlide } from './slide.js?v=mx3ifpm4';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3ifpm4';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -54,12 +54,11 @@ const hero = (color, section, title, sub, back) => '<div class="hero" style="bac
   '<span class="tag">' + esc(section) + '</span></div><h1 class="big">' + esc(title) + '</h1>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div>';
 
 function home() {
-  const next = events.filter((e) => !e.purged).length;
   app.innerHTML = '<div class="hero plain"><div class="topbar">' + vlogo() +
     '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
     '<nav class="stack">' +
     '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">01</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia</p></a>' +
-    '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p><div class="fig">' + next + (next === 1 ? ' attivo' : ' attivi') + '</div></a>' +
+    '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p></a>' +
     '<a class="wcard c3" href="#slide"><div class="top"><span class="n">03</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
     '<a class="wcard c2 last" href="#tools"><div class="top"><span class="n">04</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a></nav>';
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
