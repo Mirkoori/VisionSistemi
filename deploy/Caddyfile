@@ -5,6 +5,10 @@ __HUB_DOMAIN__ {
 		max_size 3GB
 	}
 
+	redir /timer /timer/
+	redir /rider /rider/
+	redir /cavalieri /cavalieri/
+
 	# app statiche (PWA e pagine): file serviti direttamente
 	handle_path /rider/* {
 		root * /opt/hub-evento/apps/rider
@@ -13,6 +17,10 @@ __HUB_DOMAIN__ {
 	handle_path /cavalieri/* {
 		root * /opt/hub-evento/apps/cavalieri
 		file_server
+	}
+	# Palco Timer (server proprio con WebSocket, porta 3001)
+	handle_path /timer/* {
+		reverse_proxy localhost:3001
 	}
 	# programmi da scaricare (Player Evento, script, ecc.)
 	handle_path /download/* {

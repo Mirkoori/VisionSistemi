@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Installazione di Hub Evento su un VPS Ubuntu 24.04 appena creato.
-# Uso (come root):  HUB_DOMAIN=hub.esempio.it TIMER_DOMAIN=timer.esempio.it bash install.sh
+# Uso (come root):  HUB_DOMAIN=hub.esempio.it bash install.sh
 # Si può rilanciare senza danni: non cancella mai la cartella data/.
 set -euo pipefail
 
 : "${HUB_DOMAIN:?Imposta HUB_DOMAIN (es. hub.esempio.it)}"
-TIMER_DOMAIN="${TIMER_DOMAIN:-}"
 REPO_HUB="${REPO_HUB:-https://github.com/Mirkoori/VisionSistemi.git}"
 REPO_TIMER="${REPO_TIMER:-https://github.com/Mirkoori/Timer.git}"
 REPO_RIDER="${REPO_RIDER:-https://github.com/Mirkoori/Rider_evento.git}"
@@ -42,11 +41,11 @@ echo "== Codice"
 clone src "$REPO_HUB"
 clone apps/rider "$REPO_RIDER"
 clone apps/cavalieri "$REPO_CAVALIERI"
-[ -n "$TIMER_DOMAIN" ] && clone timer "$REPO_TIMER"
+clone timer "$REPO_TIMER"
 
 echo "== Dipendenze"
 (cd "$BASE/src" && npm ci --omit=dev)
-[ -n "$TIMER_DOMAIN" ] && (cd "$BASE/timer" && npm ci --omit=dev)
+(cd "$BASE/timer" && npm ci --omit=dev)
 
 echo "== Configurazione (.env)"
 if [ ! -f "$BASE/.env" ]; then
@@ -71,17 +70,12 @@ echo "== Servizi systemd"
 cp "$BASE/src/deploy/hub-evento.service" /etc/systemd/system/hub-evento.service
 systemctl daemon-reload
 systemctl enable --now hub-evento
-if [ -n "$TIMER_DOMAIN" ]; then
-  cp "$BASE/src/deploy/palco-timer.service" /etc/systemd/system/palco-timer.service
-  mkdir -p "$BASE/timer/data" && chown -R hub:hub "$BASE/timer/data"
-  systemctl enable --now palco-timer
-fi
+cp "$BASE/src/deploy/palco-timer.service" /etc/systemd/system/palco-timer.service
+mkdir -p "$BASE/timer/data" && chown -R hub:hub "$BASE/timer/data"
+systemctl enable --now palco-timer
 
 echo "== Caddy"
 sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" "$BASE/src/deploy/Caddyfile" > /etc/caddy/Caddyfile
-if [ -n "$TIMER_DOMAIN" ]; then
-  sed -e "s/__TIMER_DOMAIN__/$TIMER_DOMAIN/g" "$BASE/src/deploy/Caddyfile.timer" >> /etc/caddy/Caddyfile
-fi
 systemctl reload caddy || systemctl restart caddy
 
 echo "== Firewall (solo SSH, HTTP, HTTPS) e aggiornamenti di sicurezza automatici"
