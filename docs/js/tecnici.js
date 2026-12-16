@@ -1,5 +1,5 @@
 /* Contatti · Tecnici: rubrica dei tecnici che lavorano con noi, con invio del link di un evento. */
-import { $, esc, API } from './util.js?v=mx3j2z8t';
+import { $, esc, API } from './util.js?v=mxq90m4b';
 
 export function createTecnici({ app, hero, getAdmin, getEvents, onLocked, buildMessage, waNumber, copyText }) {
   let techs = []; let send = null; // send = { id, code }

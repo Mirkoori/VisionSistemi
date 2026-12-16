@@ -2,7 +2,7 @@
 __HUB_DOMAIN__ {
 	encode zstd gzip
 	request_body {
-		max_size 250MB
+		max_size 3GB
 	}
 
 	# app statiche (PWA e pagine): file serviti direttamente

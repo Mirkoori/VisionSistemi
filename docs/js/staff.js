@@ -1,7 +1,7 @@
-import { createSlide } from './slide.js?v=mx3j2z8t';
-import { createCalendario } from './calendario.js?v=mx3j2z8t';
-import { createTecnici } from './tecnici.js?v=mx3j2z8t';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mx3j2z8t';
+import { createSlide } from './slide.js?v=mxq90m4b';
+import { createCalendario } from './calendario.js?v=mxq90m4b';
+import { createTecnici } from './tecnici.js?v=mxq90m4b';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxq90m4b';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');

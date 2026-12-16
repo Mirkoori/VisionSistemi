@@ -64,7 +64,7 @@ export function createSlide({ app, hero, getAdmin, getEvents, onLocked }) {
     return new Promise(async (resolve, reject) => {
       try {
         // copio il file in memoria: i file scelti da Drive su Android spesso non si possono inviare direttamente
-        let data; try { data = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }); } catch { return reject(new Error('Il telefono non riesce a leggere "' + file.name + '". Scaricalo prima sul telefono (Drive > Scarica) e riprova.')); }
+        let data = file; if (file.size <= 300 * 1048576) try { data = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' }); } catch { return reject(new Error('Il telefono non riesce a leggere "' + file.name + '". Scaricalo prima sul telefono (Drive > Scarica) e riprova.')); }
         const j1 = await sl(code, 'POST', '/upload-url', { name: file.name, size: file.size });
         const url = new URL(j1.url, API.startsWith('http') ? API + '/' : location.href).href;
         const x = new XMLHttpRequest();

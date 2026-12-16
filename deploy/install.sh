@@ -55,8 +55,8 @@ if [ ! -f "$BASE/.env" ]; then
 PORT=3000
 ADMIN_PIN=$PIN
 TRUST_PROXY=1
-MAX_FILE_MB=200
-EVENT_QUOTA_MB=2048
+MAX_FILE_MB=3072
+EVENT_QUOTA_MB=8192
 RETENTION_DAYS=30
 ENV
   echo ">> PIN staff generato: $PIN   (è in $BASE/.env, cambialo lì se vuoi)"
