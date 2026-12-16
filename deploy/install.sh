@@ -57,7 +57,7 @@ ADMIN_PIN=$PIN
 TRUST_PROXY=1
 MAX_FILE_MB=3072
 EVENT_QUOTA_MB=8192
-RETENTION_DAYS=30
+RETENTION_DAYS=15
 ENV
   echo ">> PIN staff generato: $PIN   (è in $BASE/.env, cambialo lì se vuoi)"
 fi
