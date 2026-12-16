@@ -391,3 +391,39 @@ test('rubrica tecnici: solo admin, pulizia dei campi, resta salvata', async () =
     assert.equal(again.technicians[0].id, t.id);
   } finally { await s.close(); }
 });
+
+test('impostazioni: solo admin, limiti e nuovo PIN, restano dopo il riavvio', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-'));
+  const mk = async () => { const hub = createHubServer({ port: 0, host: '127.0.0.1', dataDir, adminPin: 'segreto' }); const port = await hub.listen(); return { hub, base: `http://127.0.0.1:${port}` }; };
+  let { hub, base } = await mk();
+  try {
+    const adm = (pin) => ({ 'x-admin-pin': pin, 'content-type': 'application/json' });
+    assert.equal((await fetch(base + '/api/settings')).status, 401);
+    const g = await (await fetch(base + '/api/settings', { headers: adm('segreto') })).json();
+    assert.equal(g.pinFromHub, false); assert.ok(g.limits.maxFileMb > 0);
+    const bad = await fetch(base + '/api/settings', { method: 'PUT', headers: adm('segreto'), body: JSON.stringify({ limits: { retentionDays: 0 } }) });
+    assert.equal(bad.status, 400);
+    assert.equal((await fetch(base + '/api/settings', { method: 'PUT', headers: adm('segreto'), body: JSON.stringify({ newPin: '123' }) })).status, 400);
+    const ok = await (await fetch(base + '/api/settings', { method: 'PUT', headers: adm('segreto'), body: JSON.stringify({ limits: { maxFileMb: 3072, retentionDays: 15 }, newPin: 'nuovo-pin-1' }) })).json();
+    assert.equal(ok.limits.maxFileMb, 3072); assert.equal(ok.limits.retentionDays, 15); assert.equal(ok.pinFromHub, true);
+    assert.equal((await fetch(base + '/api/settings', { headers: adm('segreto') })).status, 401); // il vecchio PIN non vale più
+    assert.equal((await fetch(base + '/api/settings', { headers: adm('nuovo-pin-1') })).status, 200);
+    await hub.close(); ({ hub, base } = await mk()); // riavvio: valori e PIN restano
+    const again = await (await fetch(base + '/api/settings', { headers: adm('nuovo-pin-1') })).json();
+    assert.equal(again.limits.maxFileMb, 3072); assert.equal(again.limits.retentionDays, 15);
+    assert.ok(!fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8').includes('nuovo-pin-1')); // il PIN non è salvato in chiaro
+  } finally { await hub.close(); fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
+test('calendario: solo admin, indirizzo non valido rifiutato, non collegato di partenza', async () => {
+  const s = await setup();
+  try {
+    const adm = { 'x-admin-pin': 'segreto', 'content-type': 'application/json' };
+    assert.equal((await fetch(s.base + '/api/calendar')).status, 401);
+    const st = await (await fetch(s.base + '/api/calendar', { headers: adm })).json();
+    assert.equal(st.connected, false);
+    const bad = await fetch(s.base + '/api/calendar', { method: 'PUT', headers: adm, body: JSON.stringify({ url: 'https://example.com/x.ics' }) });
+    assert.equal(bad.status, 400);
+    assert.equal((await fetch(s.base + '/api/calendar', { method: 'DELETE', headers: adm })).status, 200);
+  } finally { await s.close(); }
+});

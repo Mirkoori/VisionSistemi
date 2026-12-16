@@ -8,9 +8,12 @@
     "start": "node server.js",
     "test": "node --test \"test/*.test.js\""
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "busboy": "^1.6.0"
+    "busboy": "^1.6.0",
+    "ical.js": "^2.2.1"
   },
   "devDependencies": {
     "@fontsource/montserrat": "^5.1.0"

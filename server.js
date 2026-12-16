@@ -9,6 +9,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import busboy from 'busboy';
+import ICAL from 'ical.js';
+import { parseIcs, overlaps } from './calendar.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, 'public');
@@ -63,6 +65,19 @@ export function createHubServer({
   const uploadsDir = path.join(dataDir, 'uploads');
   const dataFile = path.join(dataDir, 'events.json');
   fs.mkdirSync(uploadsDir, { recursive: true });
+
+  // ---- impostazioni modificabili dall'hub (config.json); .env resta il valore di partenza ----
+  const cfgFile = path.join(dataDir, 'config.json');
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')) || {}; } catch { cfg = {}; }
+  const lim = { maxFileMb, eventQuotaMb, retentionDays, ...Object.fromEntries(Object.entries(cfg.limits || {}).filter(([k, v]) => k in { maxFileMb: 1, eventQuotaMb: 1, retentionDays: 1 } && Number.isFinite(v) && v > 0)) };
+  function saveCfg() { const t = cfgFile + '.tmp'; fs.writeFileSync(t, JSON.stringify(cfg), { mode: 0o600 }); fs.renameSync(t, cfgFile); }
+  function hashPin(pin) { const salt = crypto.randomBytes(16).toString('hex'); return 'scrypt$' + salt + '$' + crypto.scryptSync(pin, salt, 32).toString('hex'); }
+  function pinOk(pin) {
+    pin = String(pin || '');
+    if (cfg.pinHash) { const [, salt, h] = cfg.pinHash.split('$'); const x = crypto.scryptSync(pin, salt, 32); return x.length === Buffer.from(h, 'hex').length && crypto.timingSafeEqual(x, Buffer.from(h, 'hex')); }
+    return !!adminPin && safeEqual(pin, adminPin);
+  }
 
   // ---- archivio su file (scrittura atomica) ----
   let events = {};
@@ -127,7 +142,7 @@ export function createHubServer({
       programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null };
     if (EDIT_ROLES.has(role)) {
       base.files = ev.files.map(({ id, kind, label, name, size, at }) => ({ id, kind, label, name, size, at }));
-      base.usedBytes = eventBytes(ev); base.quotaBytes = eventQuotaMb * 1048576; base.maxFileBytes = maxFileMb * 1048576;
+      base.usedBytes = eventBytes(ev); base.quotaBytes = lim.eventQuotaMb * 1048576; base.maxFileBytes = lim.maxFileMb * 1048576;
       base.links = { ospite: ev.tokens.ospite, agenzia: ev.tokens.agenzia, ...(role === 'tecnico' ? { tecnico: ev.tokens.tecnico } : {}) };
       base.expiresAt = ev.expiresAt; base.log = ev.log.slice(-15).reverse();
     }
@@ -165,9 +180,9 @@ export function createHubServer({
 
   function handleUpload(req, res, ev, role) {
     const len = Number(req.headers['content-length'] || 0);
-    if (len && eventBytes(ev) + len > eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
+    if (len && eventBytes(ev) + len > lim.eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
     let bb;
-    try { bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: maxFileMb * 1048576, fields: 6, fieldSize: 2000 } }); }
+    try { bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: lim.maxFileMb * 1048576, fields: 6, fieldSize: 2000 } }); }
     catch { return err(res, 400, 'Richiesta non valida.'); }
     const fields = {}; let done = false, tmpPath = null, meta = null, tooBig = false, bad = null;
     const fail = (c, m) => { if (done) return; done = true; if (tmpPath) fs.rm(tmpPath, { force: true }, () => {}); err(res, c, m); };
@@ -180,7 +195,7 @@ export function createHubServer({
       const dir = path.join(uploadsDir, ev.code); fs.mkdirSync(dir, { recursive: true });
       tmpPath = path.join(dir, id + '.part');
       const out = fs.createWriteStream(tmpPath); let size = 0;
-      stream.on('data', (c) => { size += c.length; if (eventBytes(ev) + size > eventQuotaMb * 1048576) { tooBig = 'quota'; stream.unpipe(out); out.destroy(); stream.resume(); } });
+      stream.on('data', (c) => { size += c.length; if (eventBytes(ev) + size > lim.eventQuotaMb * 1048576) { tooBig = 'quota'; stream.unpipe(out); out.destroy(); stream.resume(); } });
       stream.on('limit', () => { tooBig = 'file'; });
       stream.pipe(out);
       out.on('finish', () => { meta = { id, name: orig, size }; });
@@ -191,7 +206,7 @@ export function createHubServer({
     bb.on('close', () => setTimeout(() => {
       if (done) return;
       if (bad) return fail(415, bad);
-      if (tooBig === 'file') return fail(413, 'File troppo grande (massimo ' + maxFileMb + ' MB).');
+      if (tooBig === 'file') return fail(413, 'File troppo grande (massimo ' + lim.maxFileMb + ' MB).');
       if (tooBig === 'quota') return fail(413, 'Spazio dell\'evento esaurito.');
       if (!meta) return fail(400, 'Nessun file ricevuto.');
       const final = path.join(uploadsDir, ev.code, meta.id);
@@ -218,8 +233,8 @@ export function createHubServer({
     const abort = (c, m) => { if (stop) return; stop = [c, m]; req.unpipe(out); out.destroy(); fs.rm(tmp, { force: true }, () => {}); err(res, c, m); req.resume(); };
     req.on('data', (c) => {
       size += c.length;
-      if (size > maxFileMb * 1048576) abort(413, 'File troppo grande (massimo ' + maxFileMb + ' MB).');
-      else if (eventBytes(ev) + size > eventQuotaMb * 1048576) abort(413, 'Spazio dell\'evento esaurito.');
+      if (size > lim.maxFileMb * 1048576) abort(413, 'File troppo grande (massimo ' + lim.maxFileMb + ' MB).');
+      else if (eventBytes(ev) + size > lim.eventQuotaMb * 1048576) abort(413, 'Spazio dell\'evento esaurito.');
     });
     req.on('aborted', () => { if (!stop) { stop = [0, '']; out.destroy(); fs.rm(tmp, { force: true }, () => {}); } });
     out.on('error', () => abort(500, 'Errore di scrittura.'));
@@ -227,15 +242,80 @@ export function createHubServer({
     req.pipe(out);
   }
 
+  // ---- calendario ----
+  const ICAL_RE = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^\s?#]+\/basic\.ics$/;
+  const CAL_STALE_MS = 15 * 60_000;
+  async function calSync(url) {
+    const prev = cfg.icalCache || {};
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) throw new Error('Google ha risposto ' + r.status + ". L'indirizzo iCal potrebbe essere stato rigenerato.");
+      const text = await r.text();
+      if (!text.includes('BEGIN:VCALENDAR')) throw new Error("L'indirizzo non è un calendario iCal.");
+      const now = Date.now();
+      // ricostruire la copia a ogni giro elimina da sola gli impegni passati (si tengono solo gli ultimi 3 giorni)
+      const evs = parseIcs(ICAL, text, new Date(now - 3 * 86400_000), new Date(now + 120 * 86400_000));
+      const cache = { syncedAt: new Date().toISOString(), events: evs, error: '' };
+      if (cfg.icalUrl === url) { cfg.icalCache = cache; saveCfg(); }
+      return cache;
+    } catch (e) {
+      const cache = { syncedAt: prev.syncedAt || '', events: prev.events || [], error: e.message || 'Lettura non riuscita.' };
+      if (cfg.icalUrl === url) { cfg.icalCache = cache; saveCfg(); }
+      return cache;
+    }
+  }
+  async function calState(force) {
+    if (!cfg.icalUrl) return { connected: false, events: [], overlaps: {}, syncedAt: '', error: '' };
+    let cache = cfg.icalCache || {};
+    if (force || !cache.syncedAt || Date.now() - Date.parse(cache.syncedAt) > CAL_STALE_MS) cache = await calSync(cfg.icalUrl);
+    return { connected: true, events: cache.events || [], overlaps: overlaps(cache.events || []), syncedAt: cache.syncedAt || '', error: cache.error || '' };
+  }
+
   async function api(req, res, url) {
     const ip = ipOf(req);
     // area riservata a noi: elenco e creazione eventi, solo con il PIN di amministrazione
     const adminGate = () => {
-      if (!adminPin) { err(res, 503, 'Area riservata non attiva: manca ADMIN_PIN sul server.'); return false; }
+      if (!adminPin && !cfg.pinHash) { err(res, 503, 'Area riservata non attiva: manca ADMIN_PIN sul server.'); return false; }
       if (blocked(ip)) { err(res, 429, 'Troppi tentativi. Riprova tra qualche minuto.'); return false; }
-      if (!safeEqual(req.headers['x-admin-pin'] || '', adminPin)) { noteFail(ip); err(res, 401, 'PIN non corretto.'); return false; }
+      if (!pinOk(req.headers['x-admin-pin'])) { noteFail(ip); err(res, 401, 'PIN non corretto.'); return false; }
       return true;
     };
+    if (url.pathname === '/api/settings') { // impostazioni: solo per noi
+      if (!adminGate()) return;
+      if (req.method === 'PUT') {
+        const b = await readJson(req);
+        const L = b.limits && typeof b.limits === 'object' ? b.limits : {};
+        const ranges = { maxFileMb: [1, 20480], eventQuotaMb: [1, 102400], retentionDays: [1, 365] };
+        for (const k of Object.keys(ranges)) if (k in L) {
+          const v = Number(L[k]);
+          if (!Number.isInteger(v) || v < ranges[k][0] || v > ranges[k][1]) return err(res, 400, 'Valore non valido per ' + k + '.');
+          lim[k] = v; (cfg.limits ||= {})[k] = v;
+        }
+        if ('newPin' in b) {
+          const np = String(b.newPin || '');
+          if (np.length < 6 || np.length > 40) return err(res, 400, 'Il nuovo PIN deve avere da 6 a 40 caratteri.');
+          cfg.pinHash = hashPin(np);
+        }
+        saveCfg();
+      } else if (req.method !== 'GET') return err(res, 405, 'Metodo non consentito.');
+      let disk = null; try { const st = fs.statfsSync(dataDir); disk = { freeBytes: st.bavail * st.bsize, totalBytes: st.blocks * st.bsize }; } catch { /* non disponibile */ }
+      const usedBytes = Object.values(events).reduce((n, e) => n + eventBytes(e), 0);
+      return send(res, 200, { limits: { ...lim }, pinFromHub: !!cfg.pinHash, disk, usedBytes, calendar: !!cfg.icalUrl });
+    }
+    if (url.pathname === '/api/calendar') { // calendario: copia di sola lettura di Google Calendar. L'indirizzo segreto resta qui.
+      if (!adminGate()) return;
+      if (req.method === 'GET') return send(res, 200, await calState(url.searchParams.get('refresh') === '1'));
+      if (req.method === 'PUT') {
+        const b = await readJson(req); const u = String(b.url || '').trim();
+        if (!ICAL_RE.test(u)) return err(res, 400, "Serve l'indirizzo segreto in formato iCal di Google Calendar (finisce con basic.ics).");
+        const first = await calSync(u);
+        if (first.error) return err(res, 400, first.error);
+        cfg.icalUrl = u; cfg.icalCache = first; saveCfg();
+        return send(res, 200, await calState(false));
+      }
+      if (req.method === 'DELETE') { delete cfg.icalUrl; delete cfg.icalCache; saveCfg(); return send(res, 200, { ok: true }); }
+      return err(res, 405, 'Metodo non consentito.');
+    }
     if (url.pathname === '/api/technicians') { // rubrica tecnici: solo per noi
       if (!adminGate()) return;
       if (req.method === 'GET') return send(res, 200, { technicians });
@@ -266,7 +346,7 @@ export function createHubServer({
         code, name: clip(b.name, 120) || 'Evento senza nome', date, venue: clip(b.venue, 160),
         program: '', info: { ...INFO_DEFAULT }, timerUrl: '',
         tokens: { agenzia: tok(), tecnico: tok(), ospite: tok() }, pins: { agenzia: pin6(), tecnico: pin6() }, files: [], log: [], contacts: [],
-        createdAt: new Date().toISOString(), expiresAt: addDays(date || today(), date ? retentionDays : 60), purged: false,
+        createdAt: new Date().toISOString(), expiresAt: addDays(date || today(), date ? lim.retentionDays : 60), purged: false,
       };
       saveNow();
       return send(res, 201, { code, links: events[code].tokens, pins: events[code].pins, expiresAt: events[code].expiresAt });
@@ -286,8 +366,8 @@ export function createHubServer({
         const ext = path.extname(name).slice(1).toLowerCase();
         if (!ALLOWED_EXT.has(ext)) return err(res, 415, 'Tipo di file non consentito: ' + (ext || 'senza estensione') + '.');
         const size = Number(b.size) || 0;
-        if (size > maxFileMb * 1048576) return err(res, 413, 'File troppo grande (massimo ' + maxFileMb + ' MB).');
-        if (eventBytes(sev) + size > eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
+        if (size > lim.maxFileMb * 1048576) return err(res, 413, 'File troppo grande (massimo ' + lim.maxFileMb + ' MB).');
+        if (eventBytes(sev) + size > lim.eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
         const id = crypto.randomBytes(8).toString('hex');
         pending.set(id, { code: sev.code, at: Date.now() });
         return send(res, 200, { id, url: '/api/put/' + id });
@@ -377,8 +457,8 @@ export function createHubServer({
       if (!ALLOWED_EXT.has(ext)) return err(res, 415, 'Tipo di file non consentito: ' + (ext || 'senza estensione') + '.');
       if (b.kind === 'programma' && !(ext in PROG_TYPES)) return err(res, 415, 'Per il programma servono un PDF, una foto o un documento Word.');
       const size = Number(b.size) || 0;
-      if (size > maxFileMb * 1048576) return err(res, 413, 'File troppo grande (massimo ' + maxFileMb + ' MB).');
-      if (eventBytes(ev) + size > eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
+      if (size > lim.maxFileMb * 1048576) return err(res, 413, 'File troppo grande (massimo ' + lim.maxFileMb + ' MB).');
+      if (eventBytes(ev) + size > lim.eventQuotaMb * 1048576) return err(res, 413, 'Spazio dell\'evento esaurito.');
       const id = crypto.randomBytes(8).toString('hex');
       pending.set(id, { code: ev.code, at: Date.now() });
       return send(res, 200, { id, url: '/api/put/' + id });

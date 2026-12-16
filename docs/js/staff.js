@@ -1,7 +1,8 @@
-import { createSlide } from './slide.js?v=mxqa4qe7';
-import { createCalendario } from './calendario.js?v=mxqa4qe7';
-import { createTecnici } from './tecnici.js?v=mxqa4qe7';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxqa4qe7';
+import { createSlide } from './slide.js?v=mxqau6tj';
+import { createCalendario } from './calendario.js?v=mxqau6tj';
+import { createImpostazioni } from './impostazioni.js?v=mxqau6tj';
+import { createTecnici } from './tecnici.js?v=mxqau6tj';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxqau6tj';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -63,7 +64,8 @@ function home() {
     '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p></a>' +
     '<a class="wcard c5" href="#calendario"><div class="top"><span class="n">03</span><h2>Calendario</h2>' + icons.arrow + '</div><p class="s">Da Google Calendar · accavallamenti</p></a>' +
     '<a class="wcard c3" href="#slide"><div class="top"><span class="n">04</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
-    '<a class="wcard c2 last" href="#tools"><div class="top"><span class="n">05</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a></nav>';
+    '<a class="wcard c2" href="#tools"><div class="top"><span class="n">05</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
+    '<a class="wcard c1 last" href="#impostazioni"><div class="top"><span class="n">06</span><h2>Impostazioni</h2>' + icons.arrow + '</div><p class="s">PIN · conservazione · spazio sul server</p></a></nav>';
   $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
 }
 
@@ -332,6 +334,7 @@ function toolPage(id) {
 }
 
 const tecnici = createTecnici({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m), buildMessage, waNumber, copyText });
+const impostazioni = createImpostazioni({ app, hero, getAdmin, onLocked: (m) => lock(m) });
 const calendario = createCalendario({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const routes = { eventi, tools };
@@ -343,6 +346,7 @@ function route() {
   else if (r === 'contatti/tecnici') tecnici.list();
   else if (r.startsWith('contatti/tecnici/')) tecnici.form(r.slice(17));
   else if (r === 'calendario') calendario.open();
+  else if (r === 'impostazioni') impostazioni.open();
   else if (r === 'slide') slide.choose();
   else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
   else if (r.startsWith('tool/')) toolPage(r.slice(5));
