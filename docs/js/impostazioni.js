@@ -1,5 +1,5 @@
 /* Impostazioni: PIN staff, durata dei materiali e limiti di spazio. Solo sul server nuovo (VPS). */
-import { $, esc, API } from './util.js?v=mxqau6tj';
+import { $, esc, API } from './util.js?v=mxqazln1';
 
 const gb = (mb) => String(Math.round((mb / 1024) * 100) / 100).replace('.', ',');
 const toMb = (v) => Math.round(Number(String(v).replace(',', '.')) * 1024);

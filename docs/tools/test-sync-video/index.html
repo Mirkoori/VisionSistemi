@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Sync Video</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;font:14px system-ui,sans-serif;background:#14161a;color:#e6e8eb}
+header{padding:12px 16px;border-bottom:1px solid #2a2e35}
+h1{font-size:17px;margin:0}
+.sub{color:#9aa3ad;font-size:12px;margin-top:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 16px}
+.panel{background:#1c1f25;border:1px solid #2a2e35;border-radius:8px;padding:10px}
+.panel h2{font-size:14px;margin:0 0 8px}
+video{width:100%;background:#000;border-radius:4px;aspect-ratio:16/9}
+.drop{border:1px dashed #475060;border-radius:6px;padding:8px;text-align:center;color:#9aa3ad;margin-bottom:8px;cursor:pointer}
+.drop.on{border-color:#4da3ff;color:#4da3ff}
+.stat{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin-top:8px;font-variant-numeric:tabular-nums}
+.stat span:nth-child(odd){color:#9aa3ad}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 16px 8px}
+button{background:#2b6cb0;color:#fff;border:0;border-radius:6px;padding:8px 12px;font-size:14px;cursor:pointer}
+button.sec{background:#2f343c}
+button:disabled{opacity:.4;cursor:default}
+label.chk{display:flex;gap:5px;align-items:center;color:#c8ced6}
+.big{margin:0 16px 8px;padding:10px 12px;background:#1c1f25;border:1px solid #2a2e35;border-radius:8px;font-variant-numeric:tabular-nums}
+.big b{font-size:20px}
+.ok{color:#5fd38d}.warn{color:#f2b84b}.bad{color:#ff6b6b}
+#log{margin:0 16px 16px;background:#101216;border:1px solid #2a2e35;border-radius:8px;padding:8px 10px;max-height:240px;overflow:auto;font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>Test Sync Video</h1>
+<div class="sub">Carica i due video, avviali insieme e misura velocità reale, deriva tra i due e durata di ogni giro. Tutto resta nel browser, nessun file viene caricato.</div></header>
+
+<div class="grid">
+ <div class="panel"><h2>Video A (Breda1)</h2>
+  <div class="drop" id="dropA">Trascina qui il file o clicca</div><input type="file" id="fA" accept="video/*,.mp4,.mov,.mkv" hidden>
+  <video id="vA" playsinline preload="auto"></video>
+  <div class="stat"><span>Nome</span><span id="nA">-</span><span>Durata</span><span id="dA">-</span><span>Tempo video</span><span id="tA">-</span><span>Velocità (ultimi s)</span><span id="rA">-</span><span>Giri</span><span id="lA">0</span></div></div>
+ <div class="panel"><h2>Video B (Breda2)</h2>
+  <div class="drop" id="dropB">Trascina qui il file o clicca</div><input type="file" id="fB" accept="video/*,.mp4,.mov,.mkv" hidden>
+  <video id="vB" playsinline preload="auto"></video>
+  <div class="stat"><span>Nome</span><span id="nB">-</span><span>Durata</span><span id="dB">-</span><span>Tempo video</span><span id="tB">-</span><span>Velocità (ultimi s)</span><span id="rB">-</span><span>Giri</span><span id="lB">0</span></div></div>
+</div>
+
+<div class="bar">
+ <button id="bStart" disabled>Avvia insieme da 0</button>
+ <button id="bPause" class="sec" disabled>Pausa / Riprendi</button>
+ <button id="bEnd" class="sec" disabled>Salta a -15 s dalla fine</button>
+ <label class="chk"><input type="checkbox" id="cLoop" checked> Loop</label>
+ <label class="chk"><input type="checkbox" id="cAudio"> Audio acceso (solo A)</label>
+ <label class="chk"><input type="checkbox" id="cFix"> Correggi la deriva</label>
+</div>
+
+<div class="big">Deriva A–B: <b id="drift">-</b> &nbsp; Tempo reale dall'avvio: <span id="wall">-</span> &nbsp; Video A avanzato: <span id="adv">-</span></div>
+<div class="big" style="font-size:12px;color:#9aa3ad">
+Come leggere: la <b>velocità</b> deve restare 1.000 (se vale 2.000 il video va al doppio). Dopo ogni giro il log scrive la durata reale del giro, che deve essere uguale alla durata del video. "Salta a -15 s dalla fine" permette di vedere il passaggio del loop senza aspettare 24 minuti. Questo test gira sul PC: dice come si comportano i file, ma non prova come si comporterà il BrightSign.</div>
+<div id="log"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const V={A:$('vA'),B:$('vB')};
+const S={A:{name:'',loops:0,win:[],passStart:null,lastT:0,pass:0},B:{name:'',loops:0,win:[],passStart:null,lastT:0,pass:0}};
+let t0=null, paused=false;
+const fmt=s=>isFinite(s)?(Math.floor(s/60)+':'+(s%60).toFixed(3).padStart(6,'0')):'-';
+function log(m){const l=$('log');const d=new Date();l.textContent+=d.toLocaleTimeString()+'  '+m+'\n';l.scrollTop=l.scrollHeight}
+
+function load(k,file){
+  if(!file)return;
+  const v=V[k];
+  if(v.dataset.url)URL.revokeObjectURL(v.dataset.url);
+  const u=URL.createObjectURL(file);v.dataset.url=u;v.src=u;v.load();
+  S[k].name=file.name;$('n'+k).textContent=file.name;
+  $('drop'+k).textContent=file.name;
+  v.onloadedmetadata=()=>{$('d'+k).textContent=fmt(v.duration)+'  ('+v.videoWidth+'x'+v.videoHeight+')';log('Video '+k+' caricato: '+file.name+', durata '+v.duration.toFixed(3)+' s');upd()};
+  v.onerror=()=>log('Video '+k+': il browser non riesce a leggere questo file ('+(v.error&&v.error.message||'errore')+')');
+}
+['A','B'].forEach(k=>{
+  const d=$('drop'+k),f=$('f'+k);
+  d.onclick=()=>f.click();
+  f.onchange=()=>load(k,f.files[0]);
+  d.ondragover=e=>{e.preventDefault();d.classList.add('on')};
+  d.ondragleave=()=>d.classList.remove('on');
+  d.ondrop=e=>{e.preventDefault();d.classList.remove('on');load(k,e.dataTransfer.files[0])};
+});
+function upd(){const ok=V.A.src&&V.B.src;['bStart','bPause','bEnd'].forEach(i=>$(i).disabled=!ok)}
+
+function applyOpts(){
+  V.A.loop=V.B.loop=$('cLoop').checked;
+  V.A.muted=!$('cAudio').checked; V.B.muted=true;
+}
+$('cLoop').onchange=$('cAudio').onchange=applyOpts;
+$('cFix').onchange=()=>{if(!$('cFix').checked){V.A.playbackRate=V.B.playbackRate=1}};
+
+async function ready(v){
+  if(v.readyState>=3)return;
+  await new Promise(r=>{const h=()=>{v.removeEventListener('canplay',h);r()};v.addEventListener('canplay',h)});
+}
+$('bStart').onclick=async()=>{
+  applyOpts();
+  V.A.pause();V.B.pause();
+  V.A.currentTime=0;V.B.currentTime=0;
+  await Promise.all([new Promise(r=>V.A.addEventListener('seeked',r,{once:true})),new Promise(r=>V.B.addEventListener('seeked',r,{once:true}))]).catch(()=>{});
+  await Promise.all([ready(V.A),ready(V.B)]);
+  for(const k of ['A','B']){S[k].loops=0;S[k].win=[];S[k].lastT=0;S[k].pass=0;$('l'+k).textContent=0}
+  const p=[V.A.play(),V.B.play()];
+  try{await Promise.all(p)}catch(e){log('Il browser ha bloccato la riproduzione: '+e.message+'. Clicca ancora su Avvia.');return}
+  t0=performance.now();paused=false;
+  for(const k of ['A','B'])S[k].passStart=performance.now();
+  log('--- AVVIATI INSIEME (loop '+(V.A.loop?'acceso':'spento')+') ---');
+};
+$('bPause').onclick=()=>{
+  if(V.A.paused){V.A.play();V.B.play();paused=false;log('ripresi')}
+  else{V.A.pause();V.B.pause();paused=true;log('in pausa')}
+};
+$('bEnd').onclick=()=>{
+  const dA=V.A.duration,dB=V.B.duration;
+  V.A.currentTime=Math.max(0,dA-15);V.B.currentTime=Math.max(0,dB-15);
+  log('saltati a 15 s dalla fine');
+  for(const k of ['A','B']){S[k].win=[];S[k].lastT=V[k].currentTime;S[k].passStart=performance.now()-(V[k].currentTime*1000);S[k].loops=0;$('l'+k).textContent=0}
+  t0=performance.now()-V.A.currentTime*1000;
+};
+
+function loopDetected(k){
+  const s=S[k],now=performance.now();
+  s.loops++;$('l'+k).textContent=s.loops;
+  const real=(now-s.passStart)/1000;
+  const dur=V[k].duration;
+  const ratio=dur/real;
+  log('Video '+k+': fine giro '+s.loops+'. Durata reale del giro '+real.toFixed(3)+' s, durata video '+dur.toFixed(3)+' s, rapporto '+ratio.toFixed(4)+(Math.abs(ratio-1)<0.01?'  OK':'  <<< ANOMALO'));
+  s.passStart=now;s.win=[];
+}
+
+setInterval(()=>{
+  const now=performance.now();
+  for(const k of ['A','B']){
+    const v=V[k],s=S[k];
+    $('t'+k).textContent=fmt(v.currentTime);
+    if(!v.paused){
+      if(s.lastT-v.currentTime>1)loopDetected(k);   // salto indietro = nuovo giro
+      s.win.push([now,v.currentTime]);
+      while(s.win.length>1&&now-s.win[0][0]>5000)s.win.shift();
+      if(s.win.length>3){
+        const a=s.win[0],b=s.win[s.win.length-1];
+        const r=(b[1]-a[1])/((b[0]-a[0])/1000);
+        const el=$('r'+k);el.textContent=r.toFixed(4);
+        el.className=Math.abs(r-1)<0.01?'ok':(Math.abs(r-1)<0.05?'warn':'bad');
+      }
+    }
+    s.lastT=v.currentTime;
+  }
+  if(V.A.src&&V.B.src&&isFinite(V.A.duration)&&isFinite(V.B.duration)){
+    const d=Math.min(V.A.duration,V.B.duration);
+    let diff=V.A.currentTime-V.B.currentTime;
+    diff=((diff+d/2)%d+d)%d-d/2;
+    const ms=diff*1000;
+    $('drift').textContent=(ms>=0?'+':'')+ms.toFixed(0)+' ms';
+    $('drift').className=Math.abs(ms)<40?'ok':(Math.abs(ms)<200?'warn':'bad');
+    if($('cFix').checked&&!V.A.paused){
+      if(Math.abs(diff)>0.5){V.B.currentTime=V.A.currentTime;log('correzione: salto di B ('+ms.toFixed(0)+' ms)')}
+      else V.B.playbackRate=1+Math.max(-0.05,Math.min(0.05,diff*0.5));
+    }
+  }
+  if(t0!==null&&!paused){
+    const w=(now-t0)/1000;$('wall').textContent=w.toFixed(1)+' s';
+    // tempo video accumulato = giri completati * durata + posizione corrente
+    const adv=S.A.loops*(V.A.duration||0)+V.A.currentTime;
+    $('adv').textContent=adv.toFixed(1)+' s  ('+(w>0?(adv/w).toFixed(4):'-')+'x)';
+  }
+},250);
+applyOpts();
+</script></body></html>

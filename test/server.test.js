@@ -427,3 +427,17 @@ test('calendario: solo admin, indirizzo non valido rifiutato, non collegato di p
     assert.equal((await fetch(s.base + '/api/calendar', { method: 'DELETE', headers: adm })).status, 200);
   } finally { await s.close(); }
 });
+
+test('strumenti in /tools/: indice di cartella e regole di sicurezza dedicate', async () => {
+  const s = await setup();
+  try {
+    for (const t of ['montaggio', 'test-sync-video']) {
+      const r = await fetch(`${s.base}/tools/${t}/`);
+      assert.equal(r.status, 200);
+      assert.match(r.headers.get('content-security-policy'), /script-src 'self' 'unsafe-inline'/);
+      assert.match(await r.text(), /<!doctype html>/i);
+    }
+    const home = await fetch(s.base + '/');
+    assert.ok(!/unsafe-inline'? blob/.test(home.headers.get('content-security-policy')) && !/script-src/.test(home.headers.get('content-security-policy'))); // il resto del sito resta stretto
+  } finally { await s.close(); }
+});

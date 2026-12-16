@@ -26,6 +26,8 @@ const TOOLS = [
       'Doppio clic su un file della lista: lo apre subito (se il relatore sbaglia ordine).',
       'Attenzione: ogni apertura chiude tutte le finestre di PowerPoint. Non tenere altri file aperti.',
     ] },
+  { name: 'Montaggio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: 'tools/montaggio/' },
+  { name: 'Test Sync Video', note: 'Prova la sincronia di due video (es. BrightSign): velocità, deriva e loop', url: 'tools/test-sync-video/' },
   { name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/' },
 ];
 

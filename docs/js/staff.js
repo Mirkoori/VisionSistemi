@@ -1,8 +1,8 @@
-import { createSlide } from './slide.js?v=mxqau6tj';
-import { createCalendario } from './calendario.js?v=mxqau6tj';
-import { createImpostazioni } from './impostazioni.js?v=mxqau6tj';
-import { createTecnici } from './tecnici.js?v=mxqau6tj';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxqau6tj';
+import { createSlide } from './slide.js?v=mxqazln1';
+import { createCalendario } from './calendario.js?v=mxqazln1';
+import { createImpostazioni } from './impostazioni.js?v=mxqazln1';
+import { createTecnici } from './tecnici.js?v=mxqazln1';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxqazln1';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -26,6 +26,8 @@ const TOOLS = [
       'Doppio clic su un file della lista: lo apre subito (se il relatore sbaglia ordine).',
       'Attenzione: ogni apertura chiude tutte le finestre di PowerPoint. Non tenere altri file aperti.',
     ] },
+  { name: 'Montaggio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: 'tools/montaggio/' },
+  { name: 'Test Sync Video', note: 'Prova la sincronia di due video (es. BrightSign): velocità, deriva e loop', url: 'tools/test-sync-video/' },
   { name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/' },
 ];
 

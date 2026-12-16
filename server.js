@@ -506,6 +506,7 @@ export function createHubServer({
     if (em) { res.writeHead(302, { location: '/e.html?c=' + em[1].toUpperCase() }); return res.end(); }
     else if (p === '/nuovo') { res.writeHead(302, { location: '/#eventi' }); return res.end(); }
     else if (p === '/') p = '/index.html';
+    else if (p.endsWith('/')) p += 'index.html';
     const file = path.normalize(path.join(PUBLIC_DIR, p));
     if (!file.startsWith(PUBLIC_DIR + path.sep)) return err(res, 403, 'Vietato.');
     fs.readFile(file, (e, buf) => {
@@ -518,7 +519,10 @@ export function createHubServer({
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('x-frame-options', 'DENY');
-    res.setHeader('content-security-policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src blob:; frame-ancestors 'none'");
+    // gli strumenti in /tools/ sono pagine singole nostre (script in linea, video locali, worker): regole più larghe solo lì
+    res.setHeader('content-security-policy', (req.url || '').startsWith('/tools/')
+      ? "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'"
+      : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src blob:; frame-ancestors 'none'");
     try {
       const url = new URL(req.url, 'http://x');
       if (url.pathname.startsWith('/api/')) await api(req, res, url);
