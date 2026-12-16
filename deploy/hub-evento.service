@@ -1,15 +1,18 @@
-# Esempio per systemd: /etc/systemd/system/hub-evento.service
 [Unit]
 Description=Hub Evento
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/hub-evento
+WorkingDirectory=/opt/hub-evento/src
 EnvironmentFile=/opt/hub-evento/.env
 ExecStart=/usr/bin/node server.js
 Restart=always
+RestartSec=3
 User=hub
-# Il server scrive solo nella cartella data/
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
 ReadWritePaths=/opt/hub-evento/data
 
 [Install]

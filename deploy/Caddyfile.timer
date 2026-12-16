@@ -1,0 +1,6 @@
+
+# Palco Timer su sottodominio (usa percorsi dalla radice e WebSocket).
+__TIMER_DOMAIN__ {
+	encode zstd gzip
+	reverse_proxy localhost:3001
+}

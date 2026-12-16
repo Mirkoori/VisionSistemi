@@ -1,7 +1,27 @@
-# Esempio con Caddy: HTTPS automatico. Sostituisci l'indirizzo con il vostro.
-eventi.example.it {
+# Hub Evento. __HUB_DOMAIN__ viene sostituito da install.sh.
+__HUB_DOMAIN__ {
+	encode zstd gzip
 	request_body {
-		max_size 600MB
+		max_size 250MB
 	}
-	reverse_proxy localhost:3000
+
+	# app statiche (PWA e pagine): file serviti direttamente
+	handle_path /rider/* {
+		root * /opt/hub-evento/apps/rider
+		file_server
+	}
+	handle_path /cavalieri/* {
+		root * /opt/hub-evento/apps/cavalieri
+		file_server
+	}
+	# programmi da scaricare (Player Evento, script, ecc.)
+	handle_path /download/* {
+		root * /opt/hub-evento/downloads
+		file_server browse
+	}
+
+	# tutto il resto: hub
+	handle {
+		reverse_proxy localhost:3000
+	}
 }

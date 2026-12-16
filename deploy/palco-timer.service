@@ -1,0 +1,19 @@
+[Unit]
+Description=Palco Timer
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/hub-evento/timer
+Environment=PORT=3001
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+User=hub
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/hub-evento/timer/data
+
+[Install]
+WantedBy=multi-user.target
