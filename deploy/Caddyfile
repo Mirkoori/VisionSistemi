@@ -25,7 +25,7 @@ __HUB_DOMAIN__ {
 	# programmi da scaricare (Player Evento, script, ecc.)
 	handle_path /download/* {
 		root * /opt/hub-evento/downloads
-		file_server browse
+		file_server
 	}
 
 	# tutto il resto: hub

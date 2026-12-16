@@ -1,7 +1,7 @@
-import { createSlide } from './slide.js?v=mxq90m4b';
-import { createCalendario } from './calendario.js?v=mxq90m4b';
-import { createTecnici } from './tecnici.js?v=mxq90m4b';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxq90m4b';
+import { createSlide } from './slide.js?v=mxqa4qe7';
+import { createCalendario } from './calendario.js?v=mxqa4qe7';
+import { createTecnici } from './tecnici.js?v=mxqa4qe7';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxqa4qe7';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -15,10 +15,10 @@ const TOOLS = [
   { name: 'Palco Timer', note: 'Timer per sala, relatore e moderatore', url: 'https://mirkoori.github.io/Timer/' },
   { name: 'PPT Cavalieri', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'https://mirkoori.github.io/pptcavalieri/' },
   { name: 'Player Evento', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html' },
-  { id: 'ppt-playlist', name: 'PPT Playlist', note: 'Windows: apre le presentazioni in sequenza (cartella su Drive)', url: 'https://drive.google.com/drive/folders/1MImEFecH-ujF4FV1UMWUlkTanyYmcHnf', cta: 'Vai a Drive',
+  { id: 'ppt-playlist', name: 'PPT Playlist', note: 'Windows: apre le presentazioni in sequenza', files: [{ name: 'AVVIA.bat', href: 'tools/ppt-playlist/AVVIA.bat' }, { name: 'PPT-Playlist.ps1', href: 'tools/ppt-playlist/PPT-Playlist.ps1' }],
     help: [
       'Serve Windows con PowerPoint installato.',
-      'Da Drive scarica AVVIA.bat e PPT-Playlist.ps1 e mettili nella stessa cartella dei file .pptx dell\'evento.',
+      'Scarica i due file qui sotto (AVVIA.bat e PPT-Playlist.ps1) e mettili nella stessa cartella dei file .pptx dell\'evento.',
       'Numera i file nell\'ordine di presentazione: 1 Apertura, 2 Relatore, 10 Chiusura.',
       'Doppio clic su AVVIA.bat: si apre la lista. Prossima (Ctrl+F9) apre la presentazione successiva a schermo intero.',
       'Chiudi corrente (Ctrl+F10). Ctrl+F11 riporta in primo piano la finestra del programma.',
@@ -328,7 +328,7 @@ function toolPage(id) {
   if (!t) { location.hash = '#tools'; return; }
   app.innerHTML = hero('var(--c2)', 'Tools', t.name, t.note, true).replace('data-go=""', 'data-go="tools"') + '<div class="list"><div class="card"><h3>Come si usa</h3>' +
     '<ol class="help" style="margin:6px 0 14px;padding-left:20px;font-size:14px;line-height:1.55;font-weight:500">' + t.help.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
-    '<div class="btns"><a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a></div></div></div>';
+    '<div class="btns">' + (t.files ? t.files.map((f, i) => '<a class="btn' + (i ? '' : ' primary') + '" href="' + esc(f.href) + '" download="' + esc(f.name) + '">Scarica ' + esc(f.name) + '</a>').join('') : '<a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a>') + '</div></div></div>';
 }
 
 const tecnici = createTecnici({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m), buildMessage, waNumber, copyText });
