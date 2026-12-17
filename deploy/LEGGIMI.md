@@ -61,3 +61,10 @@ La cartella `data/sftp` non va nel backup: i file veri stanno già in `data/uplo
 Sul VPS c'è già nginx, quindi `install.sh` non installa Caddy e usa `deploy/nginx-hub.conf` (proxy verso le porte 3000 e 3001, file grandi senza copie temporanee, indirizzo vero del visitatore passato al programma).
 - Il sito di prova "Pagina in costruzione" (`/var/www/hub`) usa lo stesso nome `hub.visionsistemi.it`: lo script non lo tocca e avvisa. Si toglie da `sites-enabled` solo al momento del passaggio, d'accordo con chi gestisce il server.
 - Il certificato HTTPS si aggiunge con `certbot --nginx -d hub.visionsistemi.it`; poi `TRUST_PROXY=1` nel file `.env`.
+
+## Tre indirizzi, un solo programma
+
+- `hub.…` home dello staff (login con account). `app.…` catalogo pubblico delle app gratuite; `app.…/admin` lo staff vede tutte le app. `eventi.…` area eventi dello staff; i link per le agenzie sono `eventi.…/e/CODICE`.
+- Le app sono elencate in `apps.js` con tre livelli: `public` (gratis, nel catalogo), `servizio` (a richiesta: si attivano evento per evento da Eventi > evento > "Servizi attivi" e compaiono solo nel link di quell'evento), `staff` (solo noi). Per aggiungerne una basta una riga.
+- Ogni indirizzo ha il suo accesso. Per entrare una volta sola su tutti e tre, imposta `COOKIE_DOMAIN=visionsistemi.it` nel file `.env`: il cookie di accesso vale allora per tutti i sottodomini (comodo, ma ogni sottodominio diventa un punto che deve restare nostro).
+- Limite da sapere: Timer, Player Evento e Rider stanno ancora su GitHub Pages, quindi chi conosce l'indirizzo diretto può aprirli anche senza passare dall'evento. Il controllo vale davvero solo quando le app saranno ospitate sul VPS (`/opt/hub-evento/apps`).

@@ -31,4 +31,8 @@ export const icons = {
 // Indirizzo del servizio: '/api' con il server Node, oppure l'indirizzo Supabase impostato in config.js.
 export const API = (typeof window !== 'undefined' && window.HUB_API) || '/api';
 // Pagina di un evento (stessa cartella della pagina corrente: funziona anche su GitHub Pages in una sottocartella).
-export const eventUrl = (code) => new URL('e.html', document.baseURI).href.split('#')[0].split('?')[0] + '?c=' + code;
+export const eventUrl = (code) => {
+  const u = new URL('e.html', document.baseURI);
+  if (/^(hub|app)\./i.test(u.hostname)) u.hostname = u.hostname.replace(/^(hub|app)\./i, 'eventi.'); // i link per le agenzie stanno su eventi.…
+  return u.href.split('#')[0].split('?')[0] + '?c=' + code;
+};

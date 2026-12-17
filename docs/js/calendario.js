@@ -1,5 +1,5 @@
 /* Wallet Calendario: copia di sola lettura di Google Calendar (via indirizzo iCal), con avviso sugli accavallamenti. */
-import { $, esc, API } from './util.js?v=mxrdydij';
+import { $, esc, API } from './util.js?v=mxrecdwn';
 
 export function createCalendario({ app, hero, getAdmin, getEvents, onLocked }) {
   const call = async (method, body, qs = '') => {

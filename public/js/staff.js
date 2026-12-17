@@ -15,10 +15,10 @@ let accountMode = false; // true quando il server ha gli account staff (VPS): si
 
 // Strumenti nostri: aggiungere qui una riga per ogni nuovo tool.
 const TOOLS = [
-  { name: 'Palco Timer', note: 'Timer per sala, relatore e moderatore', url: 'https://mirkoori.github.io/Timer/' },
-  { name: 'PPT Cavalieri', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'https://mirkoori.github.io/pptcavalieri/' },
-  { name: 'Player Evento', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html' },
-  { id: 'ppt-playlist', name: 'PPT Playlist', note: 'Windows: apre le presentazioni in sequenza', files: [{ name: 'AVVIA.bat', href: 'tools/ppt-playlist/AVVIA.bat' }, { name: 'PPT-Playlist.ps1', href: 'tools/ppt-playlist/PPT-Playlist.ps1' }],
+  { name: 'Palco Timer', access: 'servizio', note: 'Timer per sala, relatore e moderatore', url: 'https://mirkoori.github.io/Timer/' },
+  { name: 'PPT Cavalieri', access: 'staff', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'https://mirkoori.github.io/pptcavalieri/' },
+  { name: 'Player Evento', access: 'servizio', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html' },
+  { id: 'ppt-playlist', name: 'PPT Playlist', access: 'staff', note: 'Windows: apre le presentazioni in sequenza', files: [{ name: 'AVVIA.bat', href: 'tools/ppt-playlist/AVVIA.bat' }, { name: 'PPT-Playlist.ps1', href: 'tools/ppt-playlist/PPT-Playlist.ps1' }],
     help: [
       'Serve Windows con PowerPoint installato.',
       'Scarica i due file qui sotto (AVVIA.bat e PPT-Playlist.ps1) e mettili nella stessa cartella dei file .pptx dell\'evento.',
@@ -28,10 +28,17 @@ const TOOLS = [
       'Doppio clic su un file della lista: lo apre subito (se il relatore sbaglia ordine).',
       'Attenzione: ogni apertura chiude tutte le finestre di PowerPoint. Non tenere altri file aperti.',
     ] },
-  { name: 'Montaggio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: 'tools/montaggio/' },
-  { name: 'Test Sync Video', note: 'Prova la sincronia di due video (es. BrightSign): velocità, deriva e loop', url: 'tools/test-sync-video/' },
-  { name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/' },
+  { name: 'Montaggio', access: 'servizio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: 'tools/montaggio/' },
+  { name: 'Test Sync Video', access: 'staff', note: 'Prova la sincronia di due video (es. BrightSign): velocità, deriva e loop', url: 'tools/test-sync-video/' },
+  { name: 'Rider Evento', access: 'public', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/' },
 ];
+
+const ACCESS_LABEL = { public: 'Gratis · pubblica', servizio: 'A richiesta', staff: 'Solo staff' };
+let appsList = TOOLS; // sul server nuovo l'elenco arriva dal catalogo del server (stessa cosa, ma unica)
+async function loadApps() {
+  if (API.startsWith('http')) return; // servizio vecchio: resta l'elenco qui sopra
+  try { const r = await fetch(API + '/apps', { headers: { 'x-admin-pin': getAdmin() || '1' }, cache: 'no-store' }); const j = await r.json(); if (r.ok && j.staff && j.apps.length) appsList = j.apps; } catch { /* resta l'elenco qui sopra */ }
+}
 
 async function adminApi(method, body, sub = '') {
   const r = await fetch(API + '/events' + sub, { method, headers: { 'x-admin-pin': getAdmin(), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -47,7 +54,7 @@ const logoFallback = () => {};
 function lock(msg) {
   if (accountMode) {
     setAdmin('');
-    return loginScreen({ app, vlogo, msg, onDone: async () => { setAdmin('1'); try { events = (await adminApi('GET')).events; location.hash = ''; route(); } catch (x) { lock(x.message); } } });
+    return loginScreen({ app, vlogo, msg, onDone: async () => { setAdmin('1'); await loadApps(); try { events = (await adminApi('GET')).events; location.hash = ''; route(); } catch (x) { lock(x.message); } } });
   }
   app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Vision</h1>' +
     '<p class="sub">Area riservata</p></div><div class="list"><form class="card" id="lf" autocomplete="off"><label for="ap">PIN di amministrazione</label>' +
@@ -207,9 +214,20 @@ function eventoPage(code) {
     infoCard(e) +
     (e.purged ? '<div class="card"><p class="empty">Evento concluso: i materiali sono stati cancellati.</p></div>'
       : '<a class="card" href="#" data-open="' + esc(e.code) + '" style="display:block;text-decoration:none;color:inherit"><b style="font-size:22px;line-height:1.15;display:block">Materiali</b><small style="display:block;margin-top:4px;color:var(--muted);font-weight:600">Entra nell\'evento · ' + e.files + ' file · scade il ' + esc(dayShort(e.expiresAt)) + '</small></a>') +
+    servicesCard(e) +
     bigCard('#evento/' + esc(code) + '/contatti', 'Contatti', n ? n + (n === 1 ? ' contatto' : ' contatti') : 'Nessun contatto') +
     bigCard('#evento/' + esc(code) + '/link', 'Link e PIN', 'Agenzia, service e relatori') + '</div>';
   wire();
+}
+
+// servizi a richiesta: si attivano evento per evento e compaiono solo nel link di quell'evento
+function servicesCard(e) {
+  if (API.startsWith('http')) return ''; // solo sul server nuovo
+  const svc = appsList.filter((a) => a.access === 'servizio'); if (!svc.length) return '';
+  const on = new Set(e.services || []);
+  return '<div class="card"><h3>Servizi attivi per questo evento</h3><p class="msg" style="min-height:0;margin:0 0 6px;font-weight:500;color:var(--muted)">Compaiono nel link di agenzia e service, nella voce Applicazioni.</p>' +
+    svc.map((a) => '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-weight:600;text-transform:none;letter-spacing:0;font-size:15px"><input type="checkbox" data-svc="' + esc(a.id) + '" style="width:auto;margin-top:3px"' + (on.has(a.id) ? ' checked' : '') + '><span>' + esc(a.name) + '<small style="display:block;color:var(--muted);font-weight:500">' + esc(a.note) + '</small></span></label>').join('') +
+    '<p class="msg" data-svcmsg="' + esc(e.code) + '" role="status"></p></div>';
 }
 
 function contattiPage(code) {
@@ -291,6 +309,11 @@ function wire() {
     try { sessionStorage.setItem('hubpin:' + e.code, e.pins.tecnico); } catch {} // entriamo senza ridigitare il PIN
     location.href = eventUrl(e.code) + '#k=' + e.links.tecnico + '&go=materiali';
   }));
+  app.querySelectorAll('input[data-svc]').forEach((c) => c.addEventListener('change', async () => {
+    const code = location.hash.split('/')[1], e = findEvent(code); if (!e) return;
+    const ids = [...app.querySelectorAll('input[data-svc]:checked')].map((x) => x.dataset.svc), m = app.querySelector('[data-svcmsg]');
+    try { const j = await adminApi('PUT', { services: ids }, '/' + code); e.services = j.services; m.className = 'msg ok'; m.textContent = 'Salvato.'; } catch (x) { m.className = 'msg err'; m.textContent = x.message; c.checked = !c.checked; }
+  }));
   // contatti: aggiunta
   app.querySelectorAll('form[data-cform]').forEach((f) => f.addEventListener('submit', async (ev) => {
     ev.preventDefault(); const code = f.dataset.cform, m = f.querySelector('[data-cmsg]'), d = new FormData(f);
@@ -330,17 +353,18 @@ function wirePanel() {
 }
 
 function tools() {
+  const TOOLS = appsList;
   const cols = ['c2', 'c3', 'c1', 'c4'];
   app.innerHTML = hero('var(--c2)', 'Applicazioni', 'Applicazioni', 'Gli strumenti del service', true) + '<nav class="stack">' +
     TOOLS.map((t, i) => {
       const href = t.help ? '#tool/' + esc(t.id) : esc(t.url), ext = t.help ? '' : ' target="_blank" rel="noopener"';
-      return '<a class="wcard ' + cols[i % cols.length] + (i === TOOLS.length - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + '</p></a>';
+      return '<a class="wcard ' + cols[i % cols.length] + (i === TOOLS.length - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + (t.access ? ' · ' + esc(ACCESS_LABEL[t.access]) : '') + '</p></a>';
     }).join('') + '</nav>';
 }
 
 // pagina del singolo tool: istruzioni base e poi il pulsante per andare al programma
 function toolPage(id) {
-  const t = TOOLS.find((x) => x.id === id);
+  const t = appsList.find((x) => x.id === id);
   if (!t) { location.hash = '#applicazioni'; return; }
   app.innerHTML = hero('var(--c2)', 'Applicazioni', t.name, t.note, true).replace('data-go=""', 'data-go="applicazioni"') + '<div class="list"><div class="card"><h3>Come si usa</h3>' +
     '<ol class="help" style="margin:6px 0 14px;padding-left:20px;font-size:14px;line-height:1.55;font-weight:500">' + t.help.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
@@ -382,5 +406,7 @@ window.addEventListener('hashchange', () => { if (getAdmin()) route(); });
   accountMode = !!(st && st.accounts);
   if (accountMode) { if (!st.user) return lock(''); setAdmin('1'); } // sessione ancora valida: si rientra senza richiedere nulla
   if (!getAdmin()) return lock('');
+  await loadApps();
+  if (!location.hash) { if (/^eventi\./i.test(location.hostname)) location.hash = '#eventi'; else if (location.pathname === '/admin') location.hash = '#applicazioni'; } // eventi.…: elenco eventi; app.…/admin: tutte le app
   try { events = (await adminApi('GET')).events; route(); } catch (x) { lock(x.message); }
 })();

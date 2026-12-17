@@ -1,6 +1,6 @@
 /* Accesso dello staff: nome utente e password, poi il codice dell'app (verifica in due passaggi).
    Funziona solo con il server nuovo (VPS). Sul vecchio servizio resta il PIN. */
-import { $, esc, API, copyText } from './util.js?v=mxrdydij';
+import { $, esc, API, copyText } from './util.js?v=mxrecdwn';
 
 export async function authState() {
   try {
@@ -19,7 +19,7 @@ export async function authCall(method, sub, body, adminMark = '1') {
 }
 
 async function qrSvg(text) {
-  const { default: qrcode } = await import('./vendor/qrcode.js?v=mxrdydij');
+  const { default: qrcode } = await import('./vendor/qrcode.js?v=mxrecdwn');
   const q = qrcode(0, 'M'); q.addData(text); q.make();
   return q.createSvgTag({ cellSize: 5, margin: 3, scalable: true, alt: 'Codice QR per l\'app di verifica' });
 }

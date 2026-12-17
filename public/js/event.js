@@ -72,6 +72,7 @@ function home() {
   cards.push(['c3', '03', 'Info', 'Location · Orari · Contatti', '#info']);
   if (canEdit()) cards.push(['c2', '02', 'Materiali', 'Presentazioni · Video · Musiche · Tappo' + (ev.files.length ? ' · ' + ev.files.length + ' file' : ''), '#materiali']);
   cards.push(['c1', '01', 'Programma', (ev.program.trim() || ev.programFile) ? 'Interventi e orari' : 'Da inserire', '#programma', dayShort(ev.date)]);
+  if (canEdit() && ev.apps && ev.apps.length) cards.push(['c4', '04', 'Applicazioni', ev.apps.map((a) => a.name).join(' · '), '#applicazioni']);
   app.innerHTML = '<div class="hero"><div class="topbar">' + (isStaff() ? '<a class="btn small" href="' + esc(new URL('index.html', location.href).href) + '#eventi">← Eventi</a>' : '<span class="tag">Hub Evento</span>') + '<span class="tag">' + esc(code) + '</span></div>' +
     '<h1 class="big">' + esc(ev.name) + '</h1>' + (ev.date ? '<p class="sub">' + esc(dayLong(ev.date)) + '</p>' : '') + (info ? '<p class="sub" style="margin-top:6px;font-weight:700">' + esc(info) + '</p>' : '') +
     '<span class="role">' + roleLabel[ev.role] + '</span></div>' +
@@ -327,7 +328,13 @@ async function saveWith(btn, msg, fn, rerender) {
 }
 
 /* ---------- avvio e routing ---------- */
-const routes = { programma, materiali, info }; // il timer per ora è solo un tool nostro (area riservata)
+function applicazioni() {
+  const list = (ev.apps || []);
+  app.innerHTML = hero('var(--c4)', '04 · Applicazioni', 'Applicazioni', ev.name, true) + '<nav class="stack">' + (list.length ? list.map((a, i) =>
+    '<a class="wcard ' + ['c2', 'c3', 'c1'][i % 3] + (i === list.length - 1 ? ' last' : '') + '" href="' + esc(a.url) + '" target="_blank" rel="noopener"><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(a.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(a.note) + '</p></a>').join('')
+    : '<div class="list"><div class="card"><p class="empty">Nessuna applicazione attiva per questo evento.</p></div></div>') + '</nav>';
+}
+const routes = { programma, materiali, info, applicazioni }; // il timer per ora è solo un tool nostro (area riservata)
 function render() {
   if (!ev) return;
   document.title = ev.name + ' · Hub Evento';

@@ -9,6 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { createAuth } from './auth.js';
+import { appsFor, eventApps, SERVICE_IDS } from './apps.js';
 import { fileURLToPath } from 'node:url';
 import busboy from 'busboy';
 import ICAL from 'ical.js';
@@ -62,7 +63,7 @@ const clip = (v, n) => String(v ?? '').slice(0, n);
 export function createHubServer({
   port = 3000, host = '0.0.0.0', dataDir = path.join(here, 'data'), adminPin = process.env.ADMIN_PIN || '',
   maxFileMb = Number(process.env.MAX_FILE_MB) || 500, eventQuotaMb = Number(process.env.EVENT_QUOTA_MB) || 4096,
-  trustProxy = process.env.TRUST_PROXY === '1', retentionDays = Number(process.env.RETENTION_DAYS) || 30,
+  trustProxy = process.env.TRUST_PROXY === '1', cookieDomain = process.env.COOKIE_DOMAIN || '', retentionDays = Number(process.env.RETENTION_DAYS) || 30,
 } = {}) {
   const uploadsDir = path.join(dataDir, 'uploads');
   const dataFile = path.join(dataDir, 'events.json');
@@ -145,7 +146,7 @@ export function createHubServer({
   function publicEvent(ev, role) {
     const pf = ev.files.find((f) => f.kind === 'programma');
     const base = { code: ev.code, role, name: ev.name, date: ev.date, venue: ev.venue, program: ev.program, info: { ...INFO_DEFAULT, ...ev.info }, timerUrl: ev.timerUrl,
-      programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null };
+      programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null, apps: eventApps(ev.services) };
     if (EDIT_ROLES.has(role)) {
       base.files = ev.files.map(({ id, kind, label, name, size, at }) => ({ id, kind, label, name, size, at }));
       base.usedBytes = eventBytes(ev); base.quotaBytes = lim.eventQuotaMb * 1048576; base.maxFileBytes = lim.maxFileMb * 1048576;
@@ -430,7 +431,7 @@ export function createHubServer({
 
   // ---- accessi dello staff ----
   const isSecure = (req) => !!req.socket.encrypted || (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
-  const cookieOf = (req, tok, maxAge) => `${auth.cookieName}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isSecure(req) ? '; Secure' : ''}`;
+  const cookieOf = (req, tok, maxAge) => `${auth.cookieName}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${cookieDomain && /^[a-z0-9.-]+$/i.test(cookieDomain) ? '; Domain=' + cookieDomain : ''}${isSecure(req) ? '; Secure' : ''}`;
   async function authApi(req, res, url, ip, adminGate) {
     const sub = url.pathname.slice('/api/auth/'.length).replace(/\/$/, '');
     const post = req.method === 'POST';
@@ -513,6 +514,12 @@ export function createHubServer({
       return true;
     };
     if (url.pathname.startsWith('/api/auth/')) return authApi(req, res, url, ip, adminGate);
+    if (url.pathname === '/api/apps' && req.method === 'GET') { // catalogo: il pubblico vede solo le gratuite, lo staff tutte
+      let staff = false;
+      if (auth.hasAccounts()) staff = !!auth.fromReq(req);
+      else if (req.headers['x-admin-pin'] && (adminPin || cfg.pinHash) && !blocked(ip)) { staff = pinOk(req.headers['x-admin-pin']); if (!staff) noteFail(ip); }
+      return send(res, 200, { apps: appsFor(staff), staff });
+    }
     if (url.pathname === '/api/settings') { // impostazioni: solo per noi
       if (!adminGate()) return;
       if (req.method === 'PUT') {
@@ -560,15 +567,17 @@ export function createHubServer({
       if (!adminGate()) return;
       const target = events[ce[1]]; if (!target) return err(res, 404, 'Evento non trovato.');
       const b = await readJson(req);
-      target.contacts = cleanContacts(b.contacts); saveNow();
-      return send(res, 200, { contacts: target.contacts });
+      if ('contacts' in b) target.contacts = cleanContacts(b.contacts);
+      if ('services' in b) target.services = [...new Set((Array.isArray(b.services) ? b.services : []).filter((id) => SERVICE_IDS.includes(id)))];
+      saveNow();
+      return send(res, 200, { contacts: target.contacts || [], services: target.services || [] });
     }
     if (url.pathname === '/api/events' && (req.method === 'POST' || req.method === 'GET')) {
       if (!adminGate()) return;
       if (req.method === 'GET') {
         const list = Object.values(events).map((e) => ({
           code: e.code, name: e.name, date: e.date, venue: e.venue, files: e.files.length, expiresAt: e.expiresAt, purged: !!e.purged,
-          createdAt: e.createdAt, links: e.tokens, pins: e.pins, contacts: e.contacts || [], info: { ...INFO_DEFAULT, ...e.info },
+          createdAt: e.createdAt, links: e.tokens, pins: e.pins, services: e.services || [], contacts: e.contacts || [], info: { ...INFO_DEFAULT, ...e.info },
         })).sort((a, b) => (b.date || b.createdAt).localeCompare(a.date || a.createdAt));
         return send(res, 200, { events: list });
       }
@@ -578,7 +587,7 @@ export function createHubServer({
       events[code] = {
         code, name: clip(b.name, 120) || 'Evento senza nome', date, venue: clip(b.venue, 160),
         program: '', info: { ...INFO_DEFAULT }, timerUrl: '',
-        tokens: { agenzia: tok(), tecnico: tok(), ospite: tok() }, pins: { agenzia: pin6(), tecnico: pin6() }, files: [], log: [], contacts: [],
+        tokens: { agenzia: tok(), tecnico: tok(), ospite: tok() }, pins: { agenzia: pin6(), tecnico: pin6() }, files: [], log: [], contacts: [], services: [],
         createdAt: new Date().toISOString(), expiresAt: addDays(date || today(), date ? lim.retentionDays : 60), purged: false,
       };
       saveNow(); ensureDrop(events[code]);
@@ -751,7 +760,8 @@ export function createHubServer({
     const em = /^\/e\/([A-Za-z0-9]+)\/?$/.exec(p);
     if (em) { res.writeHead(302, { location: '/e.html?c=' + em[1].toUpperCase() }); return res.end(); }
     else if (p === '/nuovo') { res.writeHead(302, { location: '/#eventi' }); return res.end(); }
-    else if (p === '/') p = '/index.html';
+    else if (p === '/') p = String(req.headers.host || '').toLowerCase().startsWith('app.') ? '/app.html' : '/index.html'; // app.…: catalogo pubblico; gli altri indirizzi: area dello staff
+    else if (p === '/admin') p = '/index.html'; // app.…/admin: lo staff vede tutte le app
     else if (p.endsWith('/')) p += 'index.html';
     const file = path.normalize(path.join(PUBLIC_DIR, p));
     if (!file.startsWith(PUBLIC_DIR + path.sep)) return err(res, 403, 'Vietato.');

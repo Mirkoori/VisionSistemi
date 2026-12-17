@@ -1,0 +1,32 @@
+// Catalogo delle applicazioni. Tre livelli di accesso:
+//   public   gratis, le vede chiunque (catalogo pubblico)
+//   servizio a richiesta: le attiviamo noi evento per evento e compaiono solo nel link di quell'evento
+//   staff    solo per noi
+// Lo staff le vede tutte. Per aggiungere un'app basta una riga qui.
+export const ACCESS_LABEL = { public: 'Gratis · pubblica', servizio: 'A richiesta', staff: 'Solo staff' };
+
+export const APPS = [
+  { id: 'rider', name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/', access: 'public' },
+  { id: 'timer', name: 'Palco Timer', note: 'Timer per sala, relatore e moderatore', url: 'https://mirkoori.github.io/Timer/', access: 'servizio' },
+  { id: 'player', name: 'Player Evento', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html', access: 'servizio' },
+  { id: 'montaggio', name: 'Montaggio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: '/tools/montaggio/', access: 'servizio' },
+  { id: 'cavalieri', name: 'PPT Cavalieri', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'https://mirkoori.github.io/pptcavalieri/', access: 'staff' },
+  { id: 'ppt-playlist', name: 'PPT Playlist', note: 'Windows: apre le presentazioni in sequenza', access: 'staff',
+    files: [{ name: 'AVVIA.bat', href: 'tools/ppt-playlist/AVVIA.bat' }, { name: 'PPT-Playlist.ps1', href: 'tools/ppt-playlist/PPT-Playlist.ps1' }],
+    help: [
+      'Serve Windows con PowerPoint installato.',
+      'Scarica i due file qui sotto (AVVIA.bat e PPT-Playlist.ps1) e mettili nella stessa cartella dei file .pptx dell\'evento.',
+      'Numera i file nell\'ordine di presentazione: 1 Apertura, 2 Relatore, 10 Chiusura.',
+      'Doppio clic su AVVIA.bat: si apre la lista. Prossima (Ctrl+F9) apre la presentazione successiva a schermo intero.',
+      'Chiudi corrente (Ctrl+F10). Ctrl+F11 riporta in primo piano la finestra del programma.',
+      'Doppio clic su un file della lista: lo apre subito (se il relatore sbaglia ordine).',
+      'Attenzione: ogni apertura chiude tutte le finestre di PowerPoint. Non tenere altri file aperti.',
+    ] },
+  { id: 'test-sync', name: 'Test Sync Video', note: 'Prova la sincronia di due video (es. BrightSign): velocità, deriva e loop', url: '/tools/test-sync-video/', access: 'staff' },
+];
+export const SERVICE_IDS = APPS.filter((a) => a.access === 'servizio').map((a) => a.id);
+const pubApp = ({ id, name, note, url, access }) => ({ id, name, note, url, access });
+/** elenco per chi guarda: il pubblico vede solo le gratuite, lo staff tutte (con istruzioni e file) */
+export const appsFor = (staff) => (staff ? APPS.map((a) => ({ ...a })) : APPS.filter((a) => a.access === 'public').map(pubApp));
+/** app a richiesta attivate per un evento */
+export const eventApps = (ids = []) => APPS.filter((a) => a.access === 'servizio' && ids.includes(a.id)).map(pubApp);

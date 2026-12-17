@@ -79,7 +79,8 @@ systemctl enable --now palco-timer
 
 if [ "$USE_NGINX" = 1 ]; then
   echo "== nginx"
-  sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" "$BASE/src/deploy/nginx-hub.conf" > /etc/nginx/sites-available/hub-vision
+  BASE_DOMAIN="${HUB_DOMAIN#hub.}"
+  sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" -e "s/__BASE_DOMAIN__/$BASE_DOMAIN/g" "$BASE/src/deploy/nginx-hub.conf" > /etc/nginx/sites-available/hub-vision
   if grep -rlE "server_name[^;]*\b$HUB_DOMAIN\b" /etc/nginx/sites-enabled/ 2>/dev/null | grep -v hub-vision >/dev/null; then
     echo "ATTENZIONE: in /etc/nginx/sites-enabled c'è già un sito per $HUB_DOMAIN (la pagina in costruzione)."
     echo "Non lo tocco. Quando sei pronto: rimuovilo da sites-enabled, poi  ln -s /etc/nginx/sites-available/hub-vision /etc/nginx/sites-enabled/  &&  nginx -t && systemctl reload nginx"
@@ -87,7 +88,7 @@ if [ "$USE_NGINX" = 1 ]; then
     ln -sf /etc/nginx/sites-available/hub-vision /etc/nginx/sites-enabled/hub-vision
     nginx -t && systemctl reload nginx
   fi
-  echo "HTTPS: certbot --nginx -d $HUB_DOMAIN   (poi imposta TRUST_PROXY=1 in $BASE/.env)"
+  echo "HTTPS: certbot --nginx -d $HUB_DOMAIN -d app.$BASE_DOMAIN -d eventi.$BASE_DOMAIN   (prima crea i record DNS app. ed eventi.; poi imposta TRUST_PROXY=1 in $BASE/.env)"
 else
   echo "== Caddy"
   sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" "$BASE/src/deploy/Caddyfile" > /etc/caddy/Caddyfile
