@@ -891,7 +891,7 @@ export function createHubServer({
   const safeUrl = (u) => (typeof u === 'string' && /^(https:\/\/|\/)/.test(u) ? u : '');
   function vetrinaCard(a) { // quello che vede il pubblico: l'indirizzo solo per le app gratuite
     const v = showOf(a);
-    return { id: a.id, name: a.name, category: a.category, access: a.access, tagline: v.tagline, description: v.description, highlights: v.highlights, emoji: v.emoji, icon: v.icon ? imgUrl(a.id, v.icon) : '', images: v.images.map((f) => imgUrl(a.id, f)), featured: !!v.featured, url: a.access === 'public' ? safeUrl(a.url) : '' };
+    return { id: a.id, name: a.name, category: a.category, access: a.access, tagline: v.tagline, description: v.description, highlights: v.highlights, emoji: v.emoji, icon: v.icon ? imgUrl(a.id, v.icon) : (fs.existsSync(path.join(PUBLIC_DIR, 'img', 'app', a.id + '.png')) ? '/img/app/' + a.id + '.png' : ''), images: v.images.map((f) => imgUrl(a.id, f)), featured: !!v.featured, url: a.access === 'public' ? safeUrl(a.url) : '' };
   }
   const IMG_MAGIC = [['png', [0x89, 0x50, 0x4e, 0x47]], ['jpg', [0xff, 0xd8, 0xff]], ['gif', [0x47, 0x49, 0x46, 0x38]], ['webp', [0x52, 0x49, 0x46, 0x46]]];
   const imgKind = (b) => { for (const [k, m] of IMG_MAGIC) if (m.every((x, i) => b[i] === x)) return (k === 'webp' && b.slice(8, 12).toString() !== 'WEBP') ? null : k; return null; };

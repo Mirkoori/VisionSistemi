@@ -1,46 +1,67 @@
 /* Vetrina pubblica delle app (app.visionsistemi.it) */
-body{background:var(--bg,#E7EBEF)}
-.st{max-width:1040px;margin:0 auto;padding:0 18px 40px;font-family:'Montserrat',system-ui,sans-serif;color:#1d2530}
+body{background:#f4f6f9}
+.app{max-width:none!important;padding:0!important}
+.st{max-width:1120px;margin:0 auto;padding:0 18px 40px;font-family:'Montserrat',system-ui,sans-serif;color:#1d2530}
 .st a{color:inherit}
-.st-top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
-.st-brand{font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:14px;text-decoration:none}
-.st-hero{background:var(--c1,#1f3a5f);color:#fff;border-radius:22px;padding:34px 26px;margin-bottom:22px}
-.st-hero h1{margin:0 0 8px;font-size:clamp(26px,5vw,40px);line-height:1.1}
-.st-hero p{margin:0;max-width:560px;opacity:.9;font-weight:500}
-.st h2{font-size:20px;margin:26px 0 12px}
-.st-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+.st h1,.st h2,.st h3,.st p,.st li,.st-badge{text-transform:none!important;letter-spacing:normal!important;font-family:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.st-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0}
+.st-logo img{height:44px;width:auto;display:block}
+.st-search input{width:min(280px,46vw);border:0;border-radius:999px;padding:11px 18px;background:#fff;font:inherit;font-weight:600;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);outline-offset:2px}
+.st-hero{position:relative;border-radius:24px;overflow:hidden;min-height:340px;background:#0d1117;margin-bottom:20px}
+.st-slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:34px 64px;color:#fff;opacity:0;visibility:hidden;transition:opacity .5s}
+.st-slide.on{opacity:1;visibility:visible;position:relative;min-height:340px}
+.st-sl-txt{max-width:520px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.st-sl-txt h1{margin:0;font-size:clamp(28px,5vw,46px);line-height:1.05;font-weight:800}
+.st-sl-txt p{margin:0;font-size:clamp(15px,2vw,19px);font-weight:500;opacity:.92;line-height:1.4}
+.st-sl-art{flex:none;display:grid;place-items:center}
+.st-shot{max-height:260px;max-width:min(46vw,460px);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.5);transform:rotate(2deg)}
+.st-hero .st-badge{background:rgba(255,255,255,.18);color:#fff}
+.st-nav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:1;cursor:pointer;z-index:2}
+.st-nav:hover,.st-nav:focus-visible{background:rgba(255,255,255,.3)}
+.st-nav.prev{left:12px}.st-nav.next{right:12px}
+.st-dots{position:absolute;left:0;right:0;bottom:12px;display:flex;gap:7px;justify-content:center;z-index:2;flex-wrap:wrap}
+.st-dot{width:9px;height:9px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.4);cursor:pointer}
+.st-dot[aria-current=true]{background:#fff;width:22px;border-radius:6px}
+.st-chips{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
 .st-chip{border:0;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;font-size:13px;background:#fff;cursor:pointer;color:#1d2530}
 .st-chip[aria-pressed=true]{background:#1d2530;color:#fff}
-.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.st-card{display:flex;flex-direction:column;gap:10px;background:#fff;border-radius:18px;padding:16px;text-decoration:none;box-shadow:0 1px 3px rgba(0,0,0,.06);transition:transform .15s}
-.st-card:hover,.st-card:focus-visible{transform:translateY(-2px)}
-.st-card.big{grid-column:1/-1;flex-direction:row;align-items:center;gap:18px;padding:20px;background:#fff}
-.st-ic{flex:none;width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-size:28px;color:#fff;font-weight:800;overflow:hidden;background:var(--c2,#3b6ea5)}
+.st-sec{margin-top:8px}
+.st h2{font-size:20px;margin:22px 0 12px;font-weight:800}
+.st-row{display:flex;gap:18px;overflow-x:auto;padding:4px 2px 14px;scroll-snap-type:x proximity}
+.st-card{flex:none;width:150px;display:flex;flex-direction:column;gap:6px;text-decoration:none;scroll-snap-align:start}
+.st-card h3{margin:6px 0 0;font-size:14px;line-height:1.25;font-weight:700}
+.st-card .st-sub{margin:0;font-size:12.5px;color:#5a6472;font-weight:500}
+.st-card:hover .st-ic,.st-card:focus-visible .st-ic{transform:translateY(-3px)}
+.st-ic{flex:none;width:150px;height:150px;border-radius:30px;display:grid;place-items:center;font-size:56px;color:#fff;font-weight:800;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.14);transition:transform .15s}
 .st-ic img{width:100%;height:100%;object-fit:cover;display:block}
-.st-card.big .st-ic{width:84px;height:84px;border-radius:20px;font-size:40px}
-.st-card h3{margin:0;font-size:16px}
-.st-card p{margin:0;font-size:13.5px;color:#4a5563;font-weight:500;line-height:1.4}
-.st-badge{display:inline-block;align-self:flex-start;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;background:#e8eef5;color:#1f3a5f}
+.st-ic.huge{width:104px;height:104px;border-radius:24px;font-size:46px}
+.st-badge{display:inline-block;align-self:flex-start;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;background:#e3e9f1;color:#1f3a5f}
 .st-badge.free{background:#dff3e4;color:#1b6b34}
-.st-det{background:#fff;border-radius:22px;padding:24px;margin-top:8px}
-.st-det .row{display:flex;gap:16px;align-items:center;margin-bottom:12px}
-.st-det h1{margin:0;font-size:26px}
-.st-shots{display:flex;gap:10px;overflow-x:auto;padding:6px 0 12px;scroll-snap-type:x mandatory}
-.st-shots img{height:260px;max-width:86vw;border-radius:14px;scroll-snap-align:start;box-shadow:0 1px 4px rgba(0,0,0,.15)}
-.st-det ul{padding-left:20px;line-height:1.7;font-weight:600}
-.st-desc{white-space:pre-line;line-height:1.55;font-weight:500}
-.st-cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .st-btn{display:inline-block;border-radius:999px;padding:12px 22px;font-weight:800;text-decoration:none;background:#1d2530;color:#fff!important}
-.st-btn.alt{background:#e8eef5;color:#1d2530!important}
+.st-btn.alt{background:#e3e9f1;color:#1d2530!important}
+.st-btn.light{background:#fff;color:#0d1117!important}
+.st-btn.ghost{background:rgba(255,255,255,.16);color:#fff!important}
+.st-cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.st-about{display:flex;gap:22px;align-items:center;background:#fff;border-radius:22px;padding:24px;flex-wrap:wrap}
+.st-20{height:96px;width:auto}
+.st-desc{white-space:pre-line;line-height:1.55;font-weight:500;margin:0 0 6px}
+.st-det{background:#fff;border-radius:22px;padding:24px;margin-top:6px}
+.st-det .row{display:flex;gap:18px;align-items:center;margin-bottom:14px}
+.st-det h1{margin:6px 0 4px;font-size:28px;line-height:1.1}
+.st-tag{margin:0;font-weight:600;color:#4a5563}
+.st-shots{display:flex;gap:10px;overflow-x:auto;padding:6px 0 14px;scroll-snap-type:x mandatory}
+.st-shots img{height:280px;max-width:86vw;border-radius:14px;scroll-snap-align:start;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.st-det ul{padding-left:20px;line-height:1.7;font-weight:600}
 .st-back{display:inline-block;margin:6px 0 10px;font-weight:700;text-decoration:none}
 .st-empty{padding:30px;text-align:center;color:#4a5563}
-@media(max-width:560px){.st-card.big{flex-direction:column;align-items:flex-start}}
-.app{max-width:none!important;padding:0!important}
-.st h1,.st h2,.st h3,.st p,.st li,.st-badge{text-transform:none!important;letter-spacing:normal!important;font-family:inherit}
-.st h3{font-weight:800}
-.st-hero{background:#1d2530!important;color:#fff}
-.st-hero h1{color:#fff}
-.st-card{min-height:0}
-.st-card h3{font-size:16px;line-height:1.25}
-.st-card p{font-size:13.5px;line-height:1.4;font-weight:500}
-.st-det h1{font-size:26px;line-height:1.15}
+@media(max-width:700px){
+  .st-slide{flex-direction:column-reverse;justify-content:center;align-items:flex-start;padding:26px 22px 44px;text-align:left}
+  .st-shot{max-height:150px;max-width:70vw}
+  .st-nav{display:none}
+  .st-hero,.st-slide.on{min-height:420px}
+  .st-ic{width:112px;height:112px;font-size:44px;border-radius:24px}.st-card{width:112px}
+  .st-logo img{height:34px}
+}
+@media(prefers-reduced-motion:reduce){.st-slide,.st-ic{transition:none}}
+.st-about>div{flex:1 1 320px;min-width:0}.st-20{flex:none}
