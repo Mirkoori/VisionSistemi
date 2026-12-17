@@ -1,6 +1,6 @@
 # Installare Hub Vision su un VPS
 
-Server: Ubuntu 24.04, accesso root. Serve un dominio (es. `hub.esempio.it`) con un record `A` che punta all'IP del VPS.
+Server: Ubuntu 24.04 o più recente (provato su carta per la 26.04), accesso root. Serve un dominio (es. `hub.esempio.it`) con un record `A` che punta all'IP del VPS.
 
 ## 1. Installazione (una volta)
 ```

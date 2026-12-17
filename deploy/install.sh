@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installazione di Hub Vision su un VPS Ubuntu 24.04 appena creato.
+# Installazione di Hub Vision su un VPS Ubuntu (24.04 o più recente; provato su carta per la 26.04).
 # Uso (come root):  HUB_DOMAIN=hub.esempio.it bash install.sh
 # Si può rilanciare senza danni: non cancella mai la cartella data/.
 set -euo pipefail
@@ -15,18 +15,20 @@ BASE=/opt/hub-vision
 echo "== Pacchetti di base"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y curl git rsync ufw unattended-upgrades ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y curl git rsync ufw unattended-upgrades ca-certificates
 
-echo "== Node.js 22 LTS"
-if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-  apt-get install -y nodejs
-fi
+echo "== Node.js e npm (dai pacchetti di Ubuntu: niente script scaricati da internet)"
+if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then apt-get install -y nodejs; fi
+command -v npm >/dev/null || apt-get install -y npm
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+[ "$NODE_MAJOR" -ge 20 ] || { echo "Node.js $NODE_MAJOR è troppo vecchio: serve la 20 o più recente. Mi fermo."; exit 1; }
+echo "Node $(node -v), npm $(npm -v)"
 
 USE_NGINX=0; command -v nginx >/dev/null && USE_NGINX=1   # sul nostro VPS c'è già nginx: Caddy andrebbe in conflitto sulle porte 80 e 443
 if [ "$USE_NGINX" = 1 ]; then echo "== nginx già presente: non installo Caddy"; else
 echo "== Caddy (HTTPS automatico)"
 if ! command -v caddy >/dev/null; then
+  apt-get install -y gnupg debian-keyring debian-archive-keyring apt-transport-https
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y && apt-get install -y caddy
@@ -95,10 +97,15 @@ else
   systemctl reload caddy || systemctl restart caddy
 fi
 
-echo "== Firewall (solo SSH, HTTP, HTTPS) e aggiornamenti di sicurezza automatici"
-ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
-ufw --force enable
-dpkg-reconfigure -f noninteractive unattended-upgrades
+echo "== Firewall e aggiornamenti di sicurezza (se sono già attivi, non li tocco)"
+UFW_STATUS="$(ufw status)"
+if [[ "$UFW_STATUS" == *"Status: active"* ]]; then
+  echo "ufw è già attivo, lascio le regole com'erano:"; echo "$UFW_STATUS"
+else
+  ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  ufw --force enable
+fi
+grep -qs 'Unattended-Upgrade "1"' /etc/apt/apt.conf.d/20auto-upgrades || dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo "== Backup notturno"
 install -m 755 "$BASE/src/deploy/backup.sh" /usr/local/bin/hub-vision-backup
