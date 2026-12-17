@@ -28,7 +28,7 @@ const MIME = {
   '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.map': 'application/json',
 };
 // file consentiti dentro un'app caricata (solo contenuti web: niente programmi eseguibili del server)
-const APP_EXT = new Set(['html', 'htm', 'js', 'mjs', 'css', 'json', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'wasm', 'txt', 'md', 'xml', 'map', 'webmanifest']);
+const APP_EXT = new Set(['html', 'htm', 'js', 'mjs', 'css', 'json', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'wasm', 'task', 'tflite', 'txt', 'md', 'xml', 'map', 'webmanifest']);
 const ALLOWED_EXT = new Set([
   'pptx', 'ppt', 'pps', 'ppsx', 'key', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv',
   'mp4', 'mov', 'm4v', 'avi', 'mkv', 'wmv', 'webm', 'mp3', 'wav', 'm4a', 'aac', 'aif', 'aiff', 'flac',
@@ -950,8 +950,11 @@ export function createHubServer({
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('x-frame-options', 'DENY');
     // gli strumenti in /tools/ sono pagine singole nostre (script in linea, video locali, worker): regole più larghe solo lì
-    res.setHeader('content-security-policy', ((req.url || '').startsWith('/tools/') || (req.url || '').startsWith('/u/'))
-      ? "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'"
+    const reqUrl = req.url || '';
+    const wide = reqUrl.startsWith('/tools/') || reqUrl.startsWith('/u/');
+    const wasm = reqUrl.startsWith('/u/') ? " 'wasm-unsafe-eval'" : '';
+    res.setHeader('content-security-policy', wide
+      ? "default-src 'self'; script-src 'self' 'unsafe-inline'" + wasm + " blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'"
       : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src blob:; frame-ancestors 'none'");
     try {
       const url = new URL(req.url, 'http://x');
