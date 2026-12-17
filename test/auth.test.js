@@ -166,3 +166,16 @@ test('dietro HTTPS (proxy fidato) il cookie è anche "Secure"; gli account sopra
   assert.equal((await fetch(base2 + '/api/events', { headers: { cookie } })).status, 200); // sessione ritrovata
   await hub2.close(); fs.rmSync(s.dataDir, { recursive: true, force: true });
 });
+
+test('le app non gratuite si aprono solo con l\'accesso staff (controllo per nginx e pagina /tools/)', async () => {
+  const s = await setup();
+  assert.equal((await fetch(s.base + '/api/auth/check')).status, 401); // senza account: chiuso
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  assert.equal((await fetch(s.base + '/api/auth/check')).status, 401);
+  const r0 = await fetch(s.base + '/tools/test-sync-video/', { redirect: 'manual' });
+  assert.equal(r0.status, 302); assert.equal(r0.headers.get('location'), '/admin');
+  const { cookie } = await s.signIn('mirko', PW);
+  assert.equal((await fetch(s.base + '/api/auth/check', { headers: { cookie } })).status, 204);
+  assert.equal((await fetch(s.base + '/tools/test-sync-video/', { headers: { cookie } })).status, 200);
+  await s.close();
+});

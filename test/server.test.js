@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHubServer } from '../server.js';
+import { totpAt } from '../auth.js';
 
 async function setup(opts = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-'));
@@ -431,8 +432,14 @@ test('calendario: solo admin, indirizzo non valido rifiutato, non collegato di p
 test('strumenti in /tools/: indice di cartella e regole di sicurezza dedicate', async () => {
   const s = await setup();
   try {
+    // gli strumenti non sono gratuiti: servono un account staff e il suo accesso
+    const J = { 'content-type': 'application/json' };
+    await fetch(s.base + '/api/auth/accounts', { method: 'POST', headers: { ...J, 'x-admin-pin': 'segreto' }, body: JSON.stringify({ user: 'mirko', name: 'Mirko', password: 'una password lunga 1' }) });
+    const l = await (await fetch(s.base + '/api/auth/login', { method: 'POST', headers: J, body: JSON.stringify({ user: 'mirko', password: 'una password lunga 1' }) })).json();
+    const ok = await fetch(s.base + '/api/auth/totp', { method: 'POST', headers: J, body: JSON.stringify({ pending: l.pending, code: totpAt(l.secret, Math.floor(Date.now() / 30000)) }) });
+    const cookie = (ok.headers.get('set-cookie') || '').split(';')[0];
     for (const t of ['montaggio', 'test-sync-video']) {
-      const r = await fetch(`${s.base}/tools/${t}/`);
+      const r = await fetch(`${s.base}/tools/${t}/`, { headers: { cookie } });
       assert.equal(r.status, 200);
       assert.match(r.headers.get('content-security-policy'), /script-src 'self' 'unsafe-inline'/);
       assert.match(await r.text(), /<!doctype html>/i);

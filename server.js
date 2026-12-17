@@ -435,6 +435,9 @@ export function createHubServer({
   async function authApi(req, res, url, ip, adminGate) {
     const sub = url.pathname.slice('/api/auth/'.length).replace(/\/$/, '');
     const post = req.method === 'POST';
+    if (sub === 'check' && req.method === 'GET') { // lo usa nginx (auth_request) per chiudere le app non gratuite: 204 se c'è un accesso staff valido, altrimenti 401
+      res.writeHead(auth.fromReq(req) ? 204 : 401, { 'cache-control': 'no-store' }); return res.end();
+    }
     if (sub === 'me' && req.method === 'GET') {
       const a = auth.fromReq(req);
       return send(res, 200, { accounts: auth.hasAccounts(), user: a ? { user: a.user, name: a.name } : null });
@@ -776,6 +779,7 @@ export function createHubServer({
 
   function serveStatic(req, res, url) {
     let p = url.pathname;
+    if (p.startsWith('/tools/') && !auth.fromReq(req)) { res.writeHead(302, { location: '/admin' }); return res.end(); } // strumenti non gratuiti: solo con accesso staff
     const em = /^\/e\/([A-Za-z0-9]+)\/?$/.exec(p);
     if (em) { res.writeHead(302, { location: '/e.html?c=' + em[1].toUpperCase() }); return res.end(); }
     else if (p === '/nuovo') { res.writeHead(302, { location: '/#eventi' }); return res.end(); }

@@ -9,6 +9,9 @@ ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=3
 User=hub-vision
+# il Timer ascolta su tutte le interfacce: questo blocca ogni connessione che non arrivi da questo stesso server (nginx)
+IPAddressDeny=any
+IPAddressAllow=localhost
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
