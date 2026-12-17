@@ -79,6 +79,31 @@ function home() {
     '<a class="wcard c2" href="#applicazioni"><div class="top"><span class="n">02</span><h2>Applicazioni</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
     '<a class="wcard c3 last" href="#impostazioni"><div class="top"><span class="n">03</span><h2>Impostazioni</h2>' + icons.arrow + '</div><p class="s">Account · conservazione · spazio sul server</p></a></nav>';
   $('#out').addEventListener('click', async () => { if (accountMode) await authCall('POST', '/logout', {}, getAdmin() || '1').catch(() => {}); setAdmin(''); lock(''); });
+  if (accountMode) showOnline();
+}
+
+// "Chi è dentro": sotto i wallet della home. Online = ha usato l'hub negli ultimi 5 minuti; la pagina si aggiorna da sola ogni 40 secondi.
+let onlineTimer = null;
+const stopOnline = () => { if (onlineTimer) { clearInterval(onlineTimer); onlineTimer = null; } };
+function showOnline() {
+  stopOnline();
+  const nav = app.querySelector('nav.stack'); if (!nav) return;
+  const box = document.createElement('div'); box.className = 'list'; box.innerHTML = '<div class="card" id="online"><h3>Chi è dentro</h3><p class="empty">Carico…</p></div>';
+  nav.after(box);
+  const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'adesso' : m < 60 ? m + ' min fa' : Math.round(m / 60) + ' h fa'; };
+  async function load() {
+    const el = $('#online'); if (!el) return stopOnline();
+    const r = await authCall('GET', '/activity', null, getAdmin() || '1').catch(() => null);
+    if (!r || !r.ok) { el.innerHTML = '<h3>Chi è dentro</h3><p class="msg err">Non riesco a leggere gli accessi.</p>'; return; }
+    const byUser = new Map();
+    for (const x of r.sessions || []) { const k = x.user; const o = byUser.get(k); if (!o || x.seen > o.seen) byUser.set(k, { ...x, n: (o ? o.n : 0) + 1 }); else o.n++; }
+    const list = [...byUser.values()].sort((a, b) => b.seen.localeCompare(a.seen));
+    el.innerHTML = '<h3>Chi è dentro</h3>' + (list.length ? list.map((x) => {
+      const on = Date.now() - new Date(x.seen) < 300000;
+      return '<div class="row"><div class="t"><b><span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:' + (on ? '#2e9d4b' : '#b9b5ac') + '"></span>' + esc(x.name) + (x.current ? ' · tu' : '') + '</b><small>' + (on ? 'Online adesso' : 'Collegato, fermo da ' + ago(x.seen)) + (x.n > 1 ? ' · ' + x.n + ' dispositivi' : '') + '</small></div></div>';
+    }).join('') : '<p class="empty">Nessuno.</p>');
+  }
+  load(); onlineTimer = setInterval(load, 40000);
 }
 
 // Gestione eventi: tutto quello che serve per preparare e seguire un evento
@@ -399,6 +424,7 @@ const routes = { eventi, tools, applicazioni: tools, gestione };
 function route() {
   const r = location.hash.replace('#', '');
   slide.stop();
+  stopOnline();
   if (r === 'contatti') contattiHub();
   else if (r === 'contatti/agenzie') contattiGlobale();
   else if (r === 'contatti/tecnici') tecnici.list();
