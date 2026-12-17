@@ -13,6 +13,8 @@ PREV=$(ls -1d "$OUT"/uploads-* 2>/dev/null | tail -1 || true)
 rsync -a ${PREV:+--link-dest="$PREV"} "$BASE/data/uploads/" "$OUT/uploads-$DAY/" 2>/dev/null || true
 # app caricate dallo staff (Impostazioni → App)
 rsync -a --delete "$BASE/data/apps/" "$OUT/$DAY/apps/" 2>/dev/null || true
+rsync -a --delete "$BASE/data/showcase/" "$OUT/$DAY/showcase/" 2>/dev/null || true
+[ -f "$BASE/data/showcase.json" ] && cp -p "$BASE/data/showcase.json" "$OUT/$DAY/" || true
 find "$OUT" -maxdepth 1 -mtime +14 -exec rm -rf {} + 2>/dev/null || true
 OFFSITE=$(grep -E '^OFFSITE=' "$BASE/.env" 2>/dev/null | cut -d= -f2- || true)
 [ -n "$OFFSITE" ] && rsync -a --delete -e "ssh -o BatchMode=yes" "$OUT/" "$OFFSITE/" || true

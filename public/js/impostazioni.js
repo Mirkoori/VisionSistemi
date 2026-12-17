@@ -83,6 +83,7 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (sub === 'materiali') return materiali(s, L);
     if (sub === 'server') return server(s, B);
     if (sub === 'app') return appsPage();
+    if (sub.startsWith('app/')) return appEdit(sub.slice(4));
     if (sub === 'footer') return footerPage();
     const free = s.disk ? Math.round((s.disk.freeBytes / s.disk.totalBytes) * 100) : null;
     const bk = !B.found ? 'copie non ancora attive' : !B.last ? 'nessuna copia ancora' : B.ok ? 'ultima copia ' + (B.ageHours < 24 ? 'di oggi' : 'di ieri') : 'copia vecchia: controlla';
@@ -107,6 +108,62 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (!r.ok) throw new Error(j.error || 'Errore.');
     return j;
   }
+  async function sj(method, path, body) { // chiamata generica alle API delle app/vetrina (JSON o file)
+    const r = await fetch(API + path, { method, headers: { 'x-admin-pin': getAdmin() || '1', ...(body && !(body instanceof FormData) ? { 'content-type': 'application/json' } : {}) }, body: body ? (body instanceof FormData ? body : JSON.stringify(body)) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { onLocked(j.error || 'Accedi di nuovo.'); throw Object.assign(new Error('401'), { locked: true }); }
+    if (!r.ok) throw new Error(j.error || 'Errore.');
+    return j;
+  }
+  const LV_SHORT = { public: 'Gratis', servizio: 'A richiesta', staff: 'Solo staff' };
+  const CAT_SHORT = { tools: 'Tools', synth: 'Synthesizer', av: 'Audio/Video' };
+
+  // Modifica di una singola app (di serie o caricata): scheda vetrina, immagini, e per quelle caricate anche dati e file.
+  async function appEdit(id) {
+    app.innerHTML = head('Carico…', 'Modifica app', 'impostazioni/app') + '<div class="list"><div class="card"><p class="empty">Carico…</p></div></div>';
+    let a;
+    const load = async () => { const j = await sj('GET', '/showcase'); a = j.apps.find((x) => x.id === id); };
+    try { await load(); } catch (x) { if (!x.locked) app.innerHTML = head('', 'Modifica app', 'impostazioni/app') + '<div class="list"><div class="card"><p class="msg err">' + esc(x.message) + '</p></div></div>'; return; }
+    if (!a) { app.innerHTML = head('', 'Modifica app', 'impostazioni/app') + '<div class="list"><div class="card"><p class="msg err">App non trovata.</p></div></div>'; return; }
+    const v = a.v;
+    const chk = (i, l, on) => '<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-weight:600"><input type="checkbox" id="' + i + '"' + (on ? ' checked' : '') + ' style="width:auto"> ' + l + '</label>';
+    app.innerHTML = head(a.name, 'Modifica app', 'impostazioni/app') + '<div class="list">' +
+      '<div class="card"><h3>Scheda vetrina</h3><p class="msg" ' + muted + '>Quello che vede chi apre la pagina pubblica delle app.</p>' +
+      chk('vs', 'Mostra nella pagina pubblica', v.show) + chk('vf', 'In evidenza (in alto, in grande)', v.featured) +
+      '<label for="vt">Frase breve</label><input id="vt" type="text" maxlength="120" value="' + esc(v.tagline) + '">' +
+      '<label for="vd">Descrizione</label><textarea id="vd" maxlength="1200" rows="6">' + esc(v.description) + '</textarea>' +
+      '<label for="vh">Punti di forza (uno per riga, massimo 8)</label><textarea id="vh" rows="4">' + esc((v.highlights || []).join('\n')) + '</textarea>' +
+      '<label for="ve">Icona di riserva (una emoji, se non carichi un\'immagine)</label><input id="ve" type="text" maxlength="8" value="' + esc(v.emoji) + '" style="max-width:120px">' +
+      '<div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="vsave">Salva la scheda</button></div><p class="msg" id="vmsg" role="status"></p></div>' +
+      '<div class="card"><h3>Icona e immagini</h3><p class="msg" ' + muted + '>Icona quadrata e fino a 6 immagini (schermate dell\'app). PNG, JPG, WEBP o GIF, massimo 3 MB l\'una.</p>' +
+      '<div class="row" style="flex-wrap:wrap"><div class="t"><b>Icona</b>' + (a.iconUrl ? '<img src="' + esc(a.iconUrl) + '" alt="" style="width:64px;height:64px;border-radius:14px;object-fit:cover;display:block;margin-top:6px">' : '<small>Nessuna: uso la emoji o la lettera.</small>') + '</div>' +
+      '<div class="btns"><input type="file" id="fi" accept="image/png,image/jpeg,image/webp,image/gif" style="max-width:200px">' + (a.iconUrl ? '<button class="btn small danger" type="button" id="fidel">Togli</button>' : '') + '</div></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">' + a.imgs.map((m) => '<div style="position:relative"><img src="' + esc(m.url) + '" alt="" style="height:90px;border-radius:8px;display:block"><button class="btn small danger" type="button" data-imgdel="' + esc(m.name) + '" style="position:absolute;top:4px;right:4px">✕</button></div>').join('') + '</div>' +
+      '<div class="btns"><input type="file" id="fs" accept="image/png,image/jpeg,image/webp,image/gif" style="max-width:220px"><button class="btn small" type="button" id="fsadd">+ Aggiungi immagine</button></div><p class="msg" id="imsg" role="status"></p></div>' +
+      (a.custom
+        ? '<div class="card"><h3>Dati dell\'app</h3><label for="an2">Nome</label><input id="an2" type="text" maxlength="60" value="' + esc(a.name) + '">' +
+          '<label for="ad2">Descrizione breve</label><input id="ad2" type="text" maxlength="160" value="' + esc(a.note || '') + '">' +
+          '<label for="ac2">Categoria</label><select id="ac2">' + opts(CATS, a.category) + '</select><label for="al2">Chi può usarla</label><select id="al2">' + opts(LEVELS, a.access) + '</select>' +
+          '<div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="asave">Salva</button><a class="btn" href="' + esc(a.url) + '" target="_blank" rel="noopener">Apri l\'app</a></div><p class="msg" id="amsg" role="status"></p></div>' +
+          '<div class="card"><h3>Sostituisci i file</h3><p class="msg" ' + muted + '>Carica la nuova versione (.html o .zip): nome, testi, immagini e impostazioni restano come sono. Ora: ' + (a.size >= 1048576 ? (a.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(a.size / 1024)) + ' KB') + '.</p>' +
+          '<input type="file" id="rf" accept=".html,.htm,.zip"><div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="rup">Sostituisci</button></div><p class="msg" id="rmsg" role="status"></p></div>' +
+          '<div class="card"><h3>Elimina</h3><p class="msg" ' + muted + '>Toglie l\'app dal server insieme alla sua scheda. Non si può annullare.</p><div class="btns"><button class="btn danger" type="button" id="adel">Elimina l\'app</button></div></div>'
+        : '<div class="card"><h3>Dati dell\'app</h3><p class="msg" ' + muted + '>Questa è un\'app di serie: nome, categoria e livello di accesso li cambio io nel programma. Dimmi cosa vuoi modificare.</p></div>') + '</div>';
+    const say = (id, m, cls) => { const e = $('#' + id); if (e) { e.className = 'msg ' + (cls || 'err'); e.textContent = m; } };
+    const run = async (msgId, fn, okText) => { try { await fn(); if (okText) say(msgId, okText, 'ok'); } catch (x) { if (!x.locked) say(msgId, x.message); } };
+    $('#vsave').onclick = () => run('vmsg', () => sj('PUT', '/showcase/' + id, { show: $('#vs').checked, featured: $('#vf').checked, tagline: $('#vt').value, description: $('#vd').value, emoji: $('#ve').value, highlights: $('#vh').value.split('\n').map((x) => x.trim()).filter(Boolean) }), 'Salvato.');
+    const upImg = (inputId, path, msg) => run(msg, async () => { const f = $('#' + inputId).files[0]; if (!f) throw new Error('Scegli un\'immagine.'); const fd = new FormData(); fd.append('file', f); await sj('POST', path, fd); await appEdit(id); });
+    $('#fi').onchange = () => upImg('fi', '/showcase/' + id + '/icon', 'imsg');
+    $('#fsadd').onclick = () => upImg('fs', '/showcase/' + id + '/image', 'imsg');
+    const fd1 = $('#fidel'); if (fd1) fd1.onclick = () => run('imsg', async () => { await sj('DELETE', '/showcase/' + id + '/icon'); await appEdit(id); });
+    app.querySelectorAll('[data-imgdel]').forEach((b) => { b.onclick = () => run('imsg', async () => { await sj('DELETE', '/showcase/' + id + '/image/' + b.dataset.imgdel); await appEdit(id); }); });
+    if (a.custom) {
+      $('#asave').onclick = () => run('amsg', () => sj('PATCH', '/apps/custom/' + id, { name: $('#an2').value, note: $('#ad2').value, category: $('#ac2').value, access: $('#al2').value }), 'Salvato.');
+      $('#rup').onclick = () => run('rmsg', async () => { const f = $('#rf').files[0]; if (!f) throw new Error('Scegli il file.'); const fd = new FormData(); fd.append('file', f); $('#rup').disabled = true; try { await sj('POST', '/apps/custom/' + id + '/files', fd); } finally { $('#rup').disabled = false; } await appEdit(id); say('rmsg', 'Sostituita. Ricarica la pagina dell\'app per vedere la nuova versione.', 'ok'); });
+      const del = $('#adel'); del.onclick = () => { if (!del.dataset.arm) { del.dataset.arm = '1'; del.textContent = 'Sicuro? Tocca ancora'; setTimeout(() => { delete del.dataset.arm; del.textContent = 'Elimina l\'app'; }, 3500); return; } run('amsg', async () => { await sj('DELETE', '/apps/custom/' + id); location.hash = '#impostazioni/app'; }); };
+    }
+  }
+
   async function appsPage() {
     app.innerHTML = head('Carica una nuova app e scegli dove va', 'App', 'impostazioni') + '<div class="list">' +
       '<div class="card"><h3>Carica una nuova app</h3>' +
@@ -117,7 +174,7 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
       '<label for="al">Chi può usarla</label><select id="al">' + opts(LEVELS, 'staff') + '</select>' +
       '<label for="af">File</label><input id="af" type="file" accept=".html,.htm,.zip">' +
       '<div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="aup">Carica</button></div><p class="msg" id="aumsg" role="status"></p></div>' +
-      '<div class="card" id="alist"><h3>App caricate</h3><p class="empty">Carico…</p></div></div>';
+      '<div class="card" id="alist"><h3>Tutte le app</h3><p class="empty">Carico…</p></div></div>';
     const say = (t, cls) => { const m = $('#aumsg'); m.className = 'msg ' + (cls || 'err'); m.textContent = t; };
     $('#aup').addEventListener('click', async () => {
       const f = $('#af').files[0];
@@ -130,21 +187,10 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     });
     async function list() {
       const box = $('#alist'); let j;
-      try { j = await appCall('GET', ''); } catch (x) { if (!x.locked) box.innerHTML = '<h3>App caricate</h3><p class="msg err">' + esc(x.message) + '</p>'; return; }
-      const sz = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
-      box.innerHTML = '<h3>App caricate</h3>' + (j.apps.length ? j.apps.map((a) =>
-        '<div class="row" style="align-items:flex-start;flex-wrap:wrap"><div class="t"><b>' + esc(a.name) + '</b><small>' + esc(a.note || '') + ' · ' + sz(a.size) + '</small>' +
-        '<select data-cat="' + esc(a.id) + '" style="margin-top:6px">' + opts(CATS, a.category) + '</select><select data-lv="' + esc(a.id) + '" style="margin-top:6px">' + opts(LEVELS, a.access) + '</select></div>' +
-        '<div class="btns"><a class="btn small" href="' + esc(a.url) + '" target="_blank" rel="noopener">Apri</a><button class="btn small danger" type="button" data-del="' + esc(a.id) + '">Elimina</button></div></div>').join('')
-        : '<p class="empty">Nessuna app caricata.</p>') + '<p class="msg" id="almsg" role="status"></p>';
-      const m = (t, cls) => { const e = $('#almsg'); if (e) { e.className = 'msg ' + (cls || 'err'); e.textContent = t; } };
-      box.querySelectorAll('[data-cat],[data-lv]').forEach((el) => el.addEventListener('change', async () => {
-        const id = el.dataset.cat || el.dataset.lv; try { await appCall('PATCH', '/' + id, el.dataset.cat ? { category: el.value } : { access: el.value }); m('Salvato.', 'ok'); } catch (x) { if (!x.locked) m(x.message); }
-      }));
-      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-        if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Sicuro?'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Elimina'; }, 3500); return; }
-        try { await appCall('DELETE', '/' + b.dataset.del); await list(); } catch (x) { if (!x.locked) m(x.message); }
-      }));
+      try { j = await sj('GET', '/showcase'); } catch (x) { if (!x.locked) box.innerHTML = '<h3>Tutte le app</h3><p class="msg err">' + esc(x.message) + '</p>'; return; }
+      box.innerHTML = '<h3>Tutte le app</h3><p class="msg" ' + muted + '>Tocca <b>Modifica</b> per cambiare testi, immagini, categoria e file di un\'app, senza eliminarla.</p>' + j.apps.map((a) =>
+        '<div class="row"><div class="t"><b>' + esc(a.name) + '</b><small>' + esc(CAT_SHORT[a.category] || '') + ' · ' + esc(LV_SHORT[a.access] || '') + ' · ' + (a.v.show ? 'In vetrina' : 'Non in vetrina') + (a.custom ? '' : ' · di serie') + '</small></div>' +
+        '<div class="btns"><a class="btn small" href="#impostazioni/app/' + esc(a.id) + '">Modifica</a></div></div>').join('');
     }
     list();
   }

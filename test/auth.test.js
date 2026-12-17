@@ -239,3 +239,45 @@ test('piè di pagina: lettura libera, modifica solo staff, dati validati', async
   assert.equal((await fetch(s.base + '/api/footer', { method: 'PUT', headers: H, body: JSON.stringify({ ...def, name: '<b>x</b>' }) })).status, 400);
   await s.close();
 });
+
+test('vetrina: schede per tutte le app, pubblico senza indirizzi chiusi, immagini, sostituzione file senza riscaricare', async () => {
+  const { zipSync, strToU8 } = await import('fflate');
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const { cookie } = await s.signIn('mirko', PW);
+  const H = { cookie, 'x-admin-pin': '1' }, J = { ...H, 'content-type': 'application/json' };
+  // pubblico: vede le schede mostrate; solo le gratuite hanno l'indirizzo
+  let v = await (await fetch(s.base + '/api/vetrina')).json();
+  const timer = v.apps.find((a) => a.id === 'timer'), rider = v.apps.find((a) => a.id === 'rider');
+  assert.ok(timer && rider); assert.equal(timer.url, ''); assert.ok(rider.url.startsWith('/'));
+  assert.ok(!v.apps.some((a) => a.id === 'ppt-playlist'));
+  // senza accesso: niente gestione
+  assert.equal((await fetch(s.base + '/api/showcase')).status, 401);
+  // modifica scheda di un'app esistente
+  let r = await fetch(s.base + '/api/showcase/timer', { method: 'PUT', headers: J, body: JSON.stringify({ tagline: 'Nuova frase', highlights: ['uno', 'due'], featured: false }) });
+  assert.equal(r.status, 200);
+  v = await (await fetch(s.base + '/api/vetrina')).json(); assert.equal(v.apps.find((a) => a.id === 'timer').tagline, 'Nuova frase');
+  assert.equal((await fetch(s.base + '/api/showcase/timer', { method: 'PUT', headers: J, body: JSON.stringify({ tagline: '<script>' }) })).status, 400);
+  // immagine: solo vere immagini
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]);
+  const upImg = (id, kind, data, name) => { const fd = new FormData(); fd.append('file', new Blob([data]), name); return fetch(s.base + '/api/showcase/' + id + (kind === 'icon' ? '/icon' : '/image'), { method: 'POST', headers: H, body: fd }); };
+  assert.equal((await upImg('timer', 'shot', 'not an image', 'a.png')).status, 415);
+  r = await upImg('timer', 'shot', png, 'a.png'); assert.equal(r.status, 201);
+  const imgs = (await (await fetch(s.base + '/api/vetrina')).json()).apps.find((a) => a.id === 'timer').images; assert.equal(imgs.length, 1);
+  assert.equal((await fetch(s.base + imgs[0])).status, 200);
+  assert.equal((await upImg('timer', 'icon', png, 'i.png')).status, 201);
+  // app caricata: nascosta di default; poi mostrata; i file si sostituiscono senza eliminarla
+  const fd = new FormData(); fd.append('name', 'Mia App'); fd.append('note', 'prova'); fd.append('category', 'av'); fd.append('access', 'staff'); fd.append('file', new Blob(['<p>v1</p>']), 'a.html');
+  assert.equal((await fetch(s.base + '/api/apps/custom', { method: 'POST', headers: H, body: fd })).status, 201);
+  assert.ok(!(await (await fetch(s.base + '/api/vetrina')).json()).apps.some((a) => a.id === 'mia-app'));
+  await fetch(s.base + '/api/showcase/mia-app', { method: 'PUT', headers: J, body: JSON.stringify({ show: true }) });
+  const mia = (await (await fetch(s.base + '/api/vetrina')).json()).apps.find((a) => a.id === 'mia-app'); assert.ok(mia); assert.equal(mia.url, ''); assert.equal(mia.tagline, 'prova');
+  const fd2 = new FormData(); fd2.append('file', new Blob([zipSync({ 'index.html': strToU8('<p>v2</p>') })]), 'n.zip');
+  r = await fetch(s.base + '/api/apps/custom/mia-app/files', { method: 'POST', headers: H, body: fd2 }); assert.equal(r.status, 200);
+  assert.ok((await (await fetch(s.base + '/u/mia-app/', { headers: { cookie } })).text()).includes('v2'));
+  const bad = new FormData(); bad.append('file', new Blob(['x']), 'x.exe');
+  assert.equal((await fetch(s.base + '/api/apps/custom/mia-app/files', { method: 'POST', headers: H, body: bad })).status, 415);
+  assert.ok((await (await fetch(s.base + '/u/mia-app/', { headers: { cookie } })).text()).includes('v2')); // restata la versione buona
+  assert.equal((await fetch(s.base + '/api/apps/custom/mia-app', { method: 'PATCH', headers: J, body: JSON.stringify({ name: 'Nuovo nome', note: 'altra' }) })).status, 200);
+  await s.close();
+});

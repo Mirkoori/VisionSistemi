@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { createAuth } from './auth.js';
-import { appsFor, eventApps, SERVICE_IDS, APPS, CATEGORIES } from './apps.js';
+import { appsFor, eventApps, SERVICE_IDS, APPS, CATEGORIES, SHOWCASE_DEFAULTS } from './apps.js';
 import { fileURLToPath } from 'node:url';
 import busboy from 'busboy';
 import { unzipSync } from 'fflate';
@@ -556,6 +556,38 @@ export function createHubServer({
       else if (req.headers['x-admin-pin'] && (adminPin || cfg.pinHash) && !blocked(ip)) { staff = pinOk(req.headers['x-admin-pin']); if (!staff) noteFail(ip); }
       return send(res, 200, { apps: appsFor(staff, customList()), staff });
     }
+    if (url.pathname === '/api/vetrina' && req.method === 'GET') { // vetrina pubblica: schede delle app mostrate (senza indirizzo se non sono gratis)
+      const list = allApps().filter((a) => showOf(a).show).map(vetrinaCard);
+      return send(res, 200, { categories: CATEGORIES, apps: list }, { 'cache-control': 'no-cache' });
+    }
+    if (url.pathname.startsWith('/api/vetrina/img/') && req.method === 'GET') {
+      const [id, file] = url.pathname.slice('/api/vetrina/img/'.length).split('/'); return serveShowImage(res, id, file || '');
+    }
+    if (url.pathname === '/api/showcase' || url.pathname.startsWith('/api/showcase/')) { // schede vetrina: solo staff
+      if (!adminGate()) return;
+      const parts = url.pathname.slice('/api/showcase'.length).split('/').filter(Boolean);
+      if (!parts.length) {
+        if (req.method !== 'GET') return err(res, 405, 'Metodo non consentito.');
+        return send(res, 200, { apps: allApps().map((a) => ({ id: a.id, name: a.name, note: a.note, category: a.category, access: a.access, custom: !!a.custom, size: a.size, url: a.url, v: showOf(a), imgs: showOf(a).images.map((f) => ({ name: f, url: imgUrl(a.id, f) })), iconUrl: showOf(a).icon ? imgUrl(a.id, showOf(a).icon) : '' })) });
+      }
+      const id = parts[0]; const a = /^[a-z0-9-]{1,40}$/.test(id) && appById(id);
+      if (!a) return err(res, 404, 'App non trovata.');
+      if (parts.length === 1 && req.method === 'PUT') {
+        const r = cleanShow(await readJson(req)); if (r.error) return err(res, 400, r.error);
+        // la scheda salvata parte dai valori di oggi, così i testi di partenza non cambiano se un domani li aggiorno io
+        showcase[id] = { ...showOf(a), ...r.value, images: (showcase[id] || {}).images || [], icon: (showcase[id] || {}).icon || '' }; saveShow();
+        return send(res, 200, { show: showOf(a) });
+      }
+      if (parts[1] === 'icon' && req.method === 'POST') return handleShowImage(req, res, id, 'icon');
+      if (parts[1] === 'icon' && req.method === 'DELETE') { const st = showcase[id]; if (st && st.icon) { fs.rmSync(path.join(showDir, id, st.icon), { force: true }); st.icon = ''; saveShow(); } return send(res, 200, { show: showOf(a) }); }
+      if (parts[1] === 'image' && parts.length === 2 && req.method === 'POST') return handleShowImage(req, res, id, 'shot');
+      if (parts[1] === 'image' && parts.length === 3 && req.method === 'DELETE') {
+        const st = showcase[id]; const f = parts[2];
+        if (st && Array.isArray(st.images) && st.images.includes(f) && /^[a-f0-9]{12}\.(png|jpg|gif|webp)$/.test(f)) { st.images = st.images.filter((x) => x !== f); fs.rmSync(path.join(showDir, id, f), { force: true }); saveShow(); }
+        return send(res, 200, { show: showOf(a) });
+      }
+      return err(res, 405, 'Metodo non consentito.');
+    }
     if (url.pathname === '/api/footer') { // piè di pagina: lettura libera, modifica solo staff
       if (req.method === 'GET') return send(res, 200, { footer: footerData() }, { 'cache-control': 'no-cache' });
       if (req.method === 'PUT') {
@@ -567,7 +599,7 @@ export function createHubServer({
     }
     if (url.pathname === '/api/apps/custom' || url.pathname.startsWith('/api/apps/custom/')) { // app caricate dallo staff: solo per noi
       if (!adminGate()) return;
-      const id = url.pathname.slice('/api/apps/custom/'.length).replace(/\/$/, '');
+      const id = url.pathname.slice('/api/apps/custom/'.length).replace(/\/files$/, '').replace(/\/$/, '');
       if (url.pathname === '/api/apps/custom' || !id) {
         if (req.method === 'GET') return send(res, 200, { apps: customList() });
         if (req.method === 'POST') return handleAppUpload(req, res);
@@ -575,6 +607,7 @@ export function createHubServer({
       }
       const a = /^[a-z0-9-]{1,40}$/.test(id) && custom.find((x) => x.id === id);
       if (!a) return err(res, 404, 'App non trovata.');
+      if (req.method === 'POST' && url.pathname.endsWith('/files')) return handleAppReplace(req, res, a); // sostituisce i file senza toccare nome, testi e vetrina
       if (req.method === 'PATCH') {
         const b = await readJson(req);
         if ('name' in b) { const n = clip(String(b.name || '').trim(), 60); if (!n) return err(res, 400, 'Il nome non può essere vuoto.'); a.name = n; }
@@ -586,6 +619,7 @@ export function createHubServer({
       if (req.method === 'DELETE') {
         custom = custom.filter((x) => x.id !== id); saveCustom();
         fs.rmSync(path.join(appsDir, id), { recursive: true, force: true });
+        if (showcase[id]) { delete showcase[id]; saveShow(); } fs.rmSync(path.join(showDir, id), { recursive: true, force: true });
         return send(res, 200, { ok: true });
       }
       return err(res, 405, 'Metodo non consentito.');
@@ -842,6 +876,63 @@ export function createHubServer({
     return { value: o };
   }
 
+
+  // vetrina pubblica: una scheda per ogni app (anche quelle già caricate): testi, icona, immagini. Si modifica da Impostazioni → App.
+  const showDir = path.join(dataDir, 'showcase'), showFile = path.join(dataDir, 'showcase.json');
+  fs.mkdirSync(showDir, { recursive: true });
+  let showcase = {};
+  try { showcase = JSON.parse(fs.readFileSync(showFile, 'utf8')); if (!showcase || typeof showcase !== 'object' || Array.isArray(showcase)) showcase = {}; } catch { showcase = {}; }
+  const saveShow = () => { const t = showFile + '.tmp'; fs.writeFileSync(t, JSON.stringify(showcase), { mode: 0o600 }); fs.renameSync(t, showFile); };
+  const allApps = () => [...APPS, ...customList()];
+  const appById = (id) => allApps().find((a) => a.id === id);
+  const SHOW_BLANK = { show: false, featured: false, emoji: '', tagline: '', description: '', highlights: [], icon: '', images: [] };
+  const showOf = (a) => { const st = showcase[a.id] || {}; const d = SHOWCASE_DEFAULTS[a.id] || {}; return { ...SHOW_BLANK, ...(d.tagline === undefined && !st.tagline ? { tagline: a.note || '' } : {}), ...d, ...st, images: Array.isArray(st.images) ? st.images : [] }; };
+  const imgUrl = (id, f) => '/api/vetrina/img/' + id + '/' + f;
+  const safeUrl = (u) => (typeof u === 'string' && /^(https:\/\/|\/)/.test(u) ? u : '');
+  function vetrinaCard(a) { // quello che vede il pubblico: l'indirizzo solo per le app gratuite
+    const v = showOf(a);
+    return { id: a.id, name: a.name, category: a.category, access: a.access, tagline: v.tagline, description: v.description, highlights: v.highlights, emoji: v.emoji, icon: v.icon ? imgUrl(a.id, v.icon) : '', images: v.images.map((f) => imgUrl(a.id, f)), featured: !!v.featured, url: a.access === 'public' ? safeUrl(a.url) : '' };
+  }
+  const IMG_MAGIC = [['png', [0x89, 0x50, 0x4e, 0x47]], ['jpg', [0xff, 0xd8, 0xff]], ['gif', [0x47, 0x49, 0x46, 0x38]], ['webp', [0x52, 0x49, 0x46, 0x46]]];
+  const imgKind = (b) => { for (const [k, m] of IMG_MAGIC) if (m.every((x, i) => b[i] === x)) return (k === 'webp' && b.slice(8, 12).toString() !== 'WEBP') ? null : k; return null; };
+  const IMG_CT = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+  const SHOW_IMG_MAX = 3 * 1048576, SHOW_IMG_COUNT = 6;
+  function cleanShow(b) {
+    const o = {};
+    const str = (v, n) => { const t = clip(v, n).trim(); return /[<>]/.test(t) ? null : t; };
+    if ('show' in b) o.show = !!b.show;
+    if ('featured' in b) o.featured = !!b.featured;
+    for (const [k, n] of [['tagline', 120], ['description', 1200], ['emoji', 8]]) if (k in b) { const t = str(b[k], n); if (t === null) return { error: 'Caratteri non validi in ' + k + '.' }; o[k] = t; }
+    if ('highlights' in b) { const h = (Array.isArray(b.highlights) ? b.highlights : []).slice(0, 8).map((x) => str(x, 100)); if (h.includes(null)) return { error: 'Caratteri non validi nei punti di forza.' }; o.highlights = h.filter(Boolean); }
+    return { value: o };
+  }
+  function handleShowImage(req, res, id, kind) { // kind: 'icon' | 'shot'
+    let bb; try { bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: SHOW_IMG_MAX, fields: 2 } }); } catch { return err(res, 400, 'Richiesta non valida.'); }
+    const chunks = []; let tooBig = false, done = false;
+    const fail = (c, m) => { if (done) return; done = true; err(res, c, m); };
+    bb.on('file', (_n, stream) => { stream.on('data', (c) => { if (!tooBig) chunks.push(c); }); stream.on('limit', () => { tooBig = true; chunks.length = 0; }); });
+    bb.on('error', () => fail(400, 'Caricamento interrotto.'));
+    bb.on('close', () => setTimeout(() => {
+      if (done) return;
+      if (tooBig) return fail(413, 'Immagine troppo grande (massimo 3 MB).');
+      const buf = Buffer.concat(chunks); const k = buf.length ? imgKind(buf) : null;
+      if (!k) return fail(415, 'Serve un\'immagine PNG, JPG, WEBP o GIF.');
+      const st = (showcase[id] ||= {}); if (!Array.isArray(st.images)) st.images = [];
+      if (kind === 'shot' && st.images.length >= SHOW_IMG_COUNT) return fail(400, 'Massimo ' + SHOW_IMG_COUNT + ' immagini.');
+      const dir = path.join(showDir, id); fs.mkdirSync(dir, { recursive: true });
+      const name = crypto.randomBytes(6).toString('hex') + '.' + k;
+      try { fs.writeFileSync(path.join(dir, name), buf, { mode: 0o640 }); } catch { return fail(500, 'Non sono riuscito a salvare l\'immagine.'); }
+      if (kind === 'icon') { if (st.icon) fs.rmSync(path.join(dir, st.icon), { force: true }); st.icon = name; } else st.images.push(name);
+      saveShow(); done = true; send(res, 201, { show: showOf(appById(id)) });
+    }, 20));
+    req.pipe(bb);
+  }
+  function serveShowImage(res, id, file) {
+    const a = /^[a-z0-9-]{1,40}$/.test(id) && appById(id); const st = a && showcase[id];
+    if (!st || !/^[a-f0-9]{12}\.(png|jpg|gif|webp)$/.test(file) || !(st.icon === file || (st.images || []).includes(file)) || !showOf(a).show) return err(res, 404, 'Non trovato.');
+    fs.readFile(path.join(showDir, id, file), (e, buf) => e ? err(res, 404, 'Non trovato.') : send(res, 200, buf, { 'content-type': IMG_CT[file.split('.')[1]], 'cache-control': 'public, max-age=300' }));
+  }
+
   // ---- app caricate dallo staff (Impostazioni → App): una pagina .html oppure una cartella .zip con index.html ----
   const APP_MAX_MB = 200, APP_FILES_MAX = 1000, APP_TOTAL_MAX = 400 * 1048576;
   const ACCESS_IDS = ['public', 'servizio', 'staff'];
@@ -909,6 +1000,29 @@ export function createHubServer({
       const rec = { id, name, note, category: fields.category, access: fields.access, size: Object.values(r.files).reduce((n, b) => n + b.length, 0), at: new Date().toISOString() };
       custom.push(rec); saveCustom(); done = true;
       send(res, 201, { app: customList().find((a) => a.id === id) });
+    }, 20));
+    req.pipe(bb);
+  }
+
+  function handleAppReplace(req, res, rec) {
+    let bb; try { bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: APP_MAX_MB * 1048576, fields: 2 } }); } catch { return err(res, 400, 'Richiesta non valida.'); }
+    const chunks = []; let fname = '', tooBig = false, done = false;
+    const fail = (c, m) => { if (done) return; done = true; err(res, c, m); };
+    bb.on('file', (_n, stream, info) => { fname = clip(path.basename(String(info.filename || '').replace(/\\/g, '/')), 200); stream.on('data', (c) => { if (!tooBig) chunks.push(c); }); stream.on('limit', () => { tooBig = true; chunks.length = 0; }); });
+    bb.on('error', () => fail(400, 'Caricamento interrotto.'));
+    bb.on('close', () => setTimeout(() => {
+      if (done) return;
+      if (tooBig) return fail(413, 'File troppo grande (massimo ' + APP_MAX_MB + ' MB).');
+      if (!fname || !chunks.length) return fail(400, 'Nessun file ricevuto.');
+      const r = appFilesFrom(fname, Buffer.concat(chunks)); if (r.error) return fail(415, r.error);
+      const tmp = path.join(appsDir, '.tmp-' + crypto.randomBytes(6).toString('hex')), dest = path.join(appsDir, rec.id), old = path.join(appsDir, '.old-' + crypto.randomBytes(6).toString('hex'));
+      try {
+        for (const [rel, buf] of Object.entries(r.files)) { const f = path.normalize(path.join(tmp, rel)); if (!f.startsWith(tmp + path.sep)) throw new Error('percorso'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf, { mode: 0o640 }); }
+        if (fs.existsSync(dest)) fs.renameSync(dest, old);
+        fs.renameSync(tmp, dest); fs.rmSync(old, { recursive: true, force: true });
+      } catch { fs.rmSync(tmp, { recursive: true, force: true }); if (!fs.existsSync(dest) && fs.existsSync(old)) fs.renameSync(old, dest); return fail(500, 'Non sono riuscito a sostituire i file (la versione precedente è rimasta).'); }
+      const c = custom.find((x) => x.id === rec.id); c.size = Object.values(r.files).reduce((n, b) => n + b.length, 0); c.at = new Date().toISOString(); saveCustom();
+      done = true; send(res, 200, { app: customList().find((x) => x.id === rec.id) });
     }, 20));
     req.pipe(bb);
   }
