@@ -223,3 +223,19 @@ test('app caricate dallo staff: caricamento, categorie, livelli di accesso e zip
   assert.equal((await fetch(s.base + '/u/da-zip/', { headers: { cookie } })).status, 404);
   await s.close();
 });
+
+test('piè di pagina: lettura libera, modifica solo staff, dati validati', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const { cookie } = await s.signIn('mirko', PW);
+  const H = { cookie, 'x-admin-pin': '1', 'content-type': 'application/json' };
+  let r = await fetch(s.base + '/api/footer'); assert.equal(r.status, 200);
+  const def = (await r.json()).footer; assert.ok(def.name.includes('Vision Sistemi') && !/srl/i.test(def.name));
+  assert.equal((await fetch(s.base + '/api/footer', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
+  r = await fetch(s.base + '/api/footer', { method: 'PUT', headers: H, body: JSON.stringify({ ...def, pec: 'a@pec.it', extra: [{ l: 'Capitale sociale', v: '10.000' }, { l: '', v: '' }] }) });
+  assert.equal(r.status, 200); const f = (await r.json()).footer; assert.equal(f.pec, 'a@pec.it'); assert.equal(f.extra.length, 1);
+  assert.equal((await (await fetch(s.base + '/api/footer')).json()).footer.pec, 'a@pec.it');
+  assert.equal((await fetch(s.base + '/api/footer', { method: 'PUT', headers: H, body: JSON.stringify({ ...def, site: 'javascript:alert(1)' }) })).status, 400);
+  assert.equal((await fetch(s.base + '/api/footer', { method: 'PUT', headers: H, body: JSON.stringify({ ...def, name: '<b>x</b>' }) })).status, 400);
+  await s.close();
+});

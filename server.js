@@ -556,6 +556,15 @@ export function createHubServer({
       else if (req.headers['x-admin-pin'] && (adminPin || cfg.pinHash) && !blocked(ip)) { staff = pinOk(req.headers['x-admin-pin']); if (!staff) noteFail(ip); }
       return send(res, 200, { apps: appsFor(staff, customList()), staff });
     }
+    if (url.pathname === '/api/footer') { // piè di pagina: lettura libera, modifica solo staff
+      if (req.method === 'GET') return send(res, 200, { footer: footerData() }, { 'cache-control': 'no-cache' });
+      if (req.method === 'PUT') {
+        if (!adminGate()) return;
+        const r = cleanFooter(await readJson(req)); if (r.error) return err(res, 400, r.error);
+        cfg.footer = r.value; saveCfg(); return send(res, 200, { footer: footerData() });
+      }
+      return err(res, 405, 'Metodo non consentito.');
+    }
     if (url.pathname === '/api/apps/custom' || url.pathname.startsWith('/api/apps/custom/')) { // app caricate dallo staff: solo per noi
       if (!adminGate()) return;
       const id = url.pathname.slice('/api/apps/custom/'.length).replace(/\/$/, '');
@@ -816,6 +825,22 @@ export function createHubServer({
     return err(res, 404, 'Non trovato.');
   }
 
+
+
+  // dati aziendali del piè di pagina: pubblici (li vede chiunque), si modificano da Impostazioni
+  const FOOTER_DEFAULT = { name: 'Vision Sistemi di Matteo Perboni', address: 'Via Renato Prati 21-23, 41126 Modena (MO)', piva: '03019110364', cf: '', rea: '351004', pec: '', tel: '+39 059 333897', email: '', site: 'https://www.visionsistemi.com', privacy: '', extra: [] };
+  const footerData = () => ({ ...FOOTER_DEFAULT, ...(cfg.footer || {}) });
+  const LINK_RE = /^(https?:\/\/[^\s<>"']{3,200}|\/[^\s<>"']{0,200})$/;
+  function cleanFooter(b) {
+    const o = {}; const lens = { name: 120, address: 160, piva: 40, cf: 40, rea: 40, pec: 120, tel: 40, email: 120, site: 200, privacy: 200 };
+    for (const k of Object.keys(lens)) { const v = clip(b[k], lens[k]).trim(); if (v.includes('<') || v.includes('>')) return { error: 'Caratteri non validi in ' + k + '.' }; o[k] = v; }
+    if (!o.name) return { error: 'Il nome dell\'azienda è obbligatorio.' };
+    for (const k of ['site', 'privacy']) if (o[k] && !LINK_RE.test(o[k])) return { error: 'L\'indirizzo del link non è valido (deve iniziare con https://).' };
+    const ex = Array.isArray(b.extra) ? b.extra : [];
+    o.extra = ex.slice(0, 8).map((e) => ({ l: clip(e && e.l, 40).trim(), v: clip(e && e.v, 120).trim() })).filter((e) => e.l || e.v);
+    if (o.extra.some((e) => /[<>]/.test(e.l + e.v))) return { error: 'Caratteri non validi nelle voci aggiuntive.' };
+    return { value: o };
+  }
 
   // ---- app caricate dallo staff (Impostazioni → App): una pagina .html oppure una cartella .zip con index.html ----
   const APP_MAX_MB = 200, APP_FILES_MAX = 1000, APP_TOTAL_MAX = 400 * 1048576;

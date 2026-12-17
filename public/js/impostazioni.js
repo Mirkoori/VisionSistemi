@@ -83,6 +83,7 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (sub === 'materiali') return materiali(s, L);
     if (sub === 'server') return server(s, B);
     if (sub === 'app') return appsPage();
+    if (sub === 'footer') return footerPage();
     const free = s.disk ? Math.round((s.disk.freeBytes / s.disk.totalBytes) * 100) : null;
     const bk = !B.found ? 'copie non ancora attive' : !B.last ? 'nessuna copia ancora' : B.ok ? 'ultima copia ' + (B.ageHours < 24 ? 'di oggi' : 'di ieri') : 'copia vecchia: controlla';
     app.innerHTML = head('Account, materiali e server') + '<nav class="stack">' +
@@ -90,7 +91,8 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
       wallet('c1', '02', 'Eventi e materiali', 'Conservazione ' + L.retentionDays + ' giorni · limiti dei file', '#impostazioni/materiali') +
       wallet('c3', '03', 'Server e backup', (free !== null ? free + '% di spazio libero · ' : '') + bk, '#impostazioni/server') +
       wallet('c4', '04', 'App', 'Carica nuove app · scegli categoria e chi può usarle', '#impostazioni/app') +
-      wallet('c2', '05', 'Calendario', s.calendar ? 'Collegato a Google Calendar' : 'Non ancora collegato', '#calendario', true) + '</nav>';
+      wallet('c3', '05', 'Dati aziendali', 'Il piè di pagina con ragione sociale, P.IVA, contatti', '#impostazioni/footer') +
+      wallet('c2', '06', 'Calendario', s.calendar ? 'Collegato a Google Calendar' : 'Non ancora collegato', '#calendario', true) + '</nav>';
   }
 
 
@@ -145,6 +147,35 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
       }));
     }
     list();
+  }
+
+
+  // Piè di pagina con i dati aziendali: campi fissi + voci aggiuntive a piacere
+  const FOOT_FIELDS = [['name', 'Nome / ragione sociale'], ['address', 'Indirizzo'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['rea', 'REA'], ['pec', 'PEC'], ['tel', 'Telefono'], ['email', 'Email'], ['site', 'Sito web (https://…)'], ['privacy', 'Link alla privacy (https://…)']];
+  async function footerPage() {
+    app.innerHTML = head('Compaiono in fondo a tutte le pagine dell\'hub', 'Dati aziendali', 'impostazioni') + '<div class="list"><div class="card" id="fcard"><p class="empty">Carico…</p></div></div>';
+    let f;
+    try { f = (await (await fetch(API + '/footer')).json()).footer; } catch { f = null; }
+    const box = $('#fcard'); if (!f) { box.innerHTML = '<p class="msg err">Non riesco a leggere i dati.</p>'; return; }
+    const extraRow = (e) => '<div class="row" data-x style="gap:6px"><input type="text" data-xl maxlength="40" placeholder="Nome voce (es. Capitale sociale)" value="' + esc(e.l || '') + '"><input type="text" data-xv maxlength="120" placeholder="Valore" value="' + esc(e.v || '') + '"><button class="btn small danger" type="button" data-xd>✕</button></div>';
+    box.innerHTML = '<h3>Dati dell\'azienda</h3>' + FOOT_FIELDS.map(([k, l]) => '<label for="f_' + k + '">' + esc(l) + '</label><input id="f_' + k + '" type="text" maxlength="200" autocomplete="off" value="' + esc(f[k] || '') + '">').join('') +
+      '<h3 style="margin-top:16px">Altre voci</h3><p class="msg" ' + muted + '>Aggiungi quello che serve (capitale sociale, codice SDI, iscrizione albo…). Massimo 8.</p><div id="fx">' + (f.extra || []).map(extraRow).join('') + '</div>' +
+      '<div class="btns" style="margin-top:10px"><button class="btn small" type="button" id="fadd">+ Aggiungi voce</button><button class="btn primary" type="button" id="fsave">Salva</button></div><p class="msg" id="fmsg" role="status"></p>';
+    const say = (t, cls) => { const m = $('#fmsg'); m.className = 'msg ' + (cls || 'err'); m.textContent = t; };
+    const wire = () => box.querySelectorAll('[data-xd]').forEach((b) => { b.onclick = () => b.closest('[data-x]').remove(); });
+    wire();
+    $('#fadd').onclick = () => { if (box.querySelectorAll('[data-x]').length >= 8) return say('Massimo 8 voci.'); $('#fx').insertAdjacentHTML('beforeend', extraRow({})); wire(); };
+    $('#fsave').onclick = async () => {
+      const body = { extra: [...box.querySelectorAll('[data-x]')].map((r) => ({ l: r.querySelector('[data-xl]').value, v: r.querySelector('[data-xv]').value })) };
+      FOOT_FIELDS.forEach(([k]) => { body[k] = $('#f_' + k).value; });
+      try {
+        const r = await fetch(API + '/footer', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-admin-pin': getAdmin() || '1' }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 401) return onLocked(j.error || 'Accedi di nuovo.');
+        if (!r.ok) return say(j.error || 'Errore.');
+        say('Salvato. Compare in fondo a tutte le pagine.', 'ok');
+      } catch { say('Non riesco a salvare.'); }
+    };
   }
 
   function sicurezza(s) {

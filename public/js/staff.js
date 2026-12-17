@@ -49,7 +49,7 @@ async function adminApi(method, body, sub = '') {
 }
 
 // nome del service in alto, porta al sito di Vision Sistemi
-const vlogo = () => '<a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;font-size:15px;letter-spacing:.1em">Vision Sistemi Srl</a>';
+const vlogo = () => '<a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;font-size:15px;letter-spacing:.1em">Vision Sistemi</a>';
 const logoFallback = () => {};
 function lock(msg) {
   if (accountMode) {

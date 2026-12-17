@@ -3,7 +3,7 @@ import { esc, icons, API } from './util.js';
 
 const app = document.getElementById('app');
 const cols = ['c2', 'c3', 'c1', 'c4', 'c5'];
-const head = '<div class="hero plain"><div class="topbar"><a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;font-size:15px;letter-spacing:.1em">Vision Sistemi Srl</a></div>' +
+const head = '<div class="hero plain"><div class="topbar"><a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;font-size:15px;letter-spacing:.1em">Vision Sistemi</a></div>' +
   '<h1 class="big">App</h1><p class="sub">Strumenti gratuiti per chi organizza eventi</p></div>';
 
 (async function () {

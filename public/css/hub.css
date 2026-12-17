@@ -84,3 +84,9 @@ textarea { min-height: 150px; width: 100%; border: 2px solid var(--line); backgr
 
 input[type=file] { font-weight: 600; max-width: 100%; }
 input[type=file]::file-selector-button { font: 800 12px var(--f); letter-spacing: .06em; text-transform: uppercase; border: 2px solid var(--ink); background: transparent; border-radius: 4px; padding: 9px 16px; margin-right: 10px; cursor: pointer; }
+
+/* piè di pagina con i dati aziendali */
+.vs-footer { max-width: 520px; margin: 0 auto; padding: 18px 16px 28px; border-top: 1px solid var(--line); text-align: center; font-size: 11px; line-height: 1.7; color: var(--muted); font-weight: 500; }
+.vs-footer b { display: block; color: var(--ink); font-weight: 800; letter-spacing: .02em; }
+.vs-footer span + span::before, .vs-footer span + a::before { content: " · "; }
+.vs-footer a { color: inherit; text-decoration: underline; }
