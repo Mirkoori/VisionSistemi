@@ -15,7 +15,7 @@
     if (c.rea) span('REA ' + c.rea);
     if (c.pec) span('PEC ' + c.pec);
     if (c.tel) span('Tel. ' + c.tel);
-    if (c.email) span(c.email);
+    if (c.email && /^[^\s<>@]+@[^\s<>@]+$/.test(c.email)) { var m = document.createElement('a'); m.href = 'mailto:' + c.email; m.textContent = c.email; f.appendChild(m); } else if (c.email) span(c.email);
     (c.extra || []).forEach(function (e) { span([e.l, e.v].filter(Boolean).join(' ')); });
     if (c.site) link(c.site, String(c.site).replace(/^https?:\/\//, ''));
     if (c.privacy) link(c.privacy, 'Privacy');

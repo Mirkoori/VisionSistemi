@@ -18,8 +18,8 @@ const row = (title, list) => list.length ? '<section class="st-sec"><h2>' + esc(
 function contact() {
   const f = footer || {}; const btn = [];
   const mail = /^[^\s<>@]+@[^\s<>@]+$/.test(f.email || '') ? f.email : '';
-  if (mail) btn.push('<a class="st-btn" href="mailto:' + esc(mail) + '">Scrivici</a>');
   if (f.tel) btn.push('<a class="st-btn alt" href="tel:' + esc(String(f.tel).replace(/[^\d+]/g, '')) + '">Chiama ' + esc(f.tel) + '</a>');
+  if (mail) btn.push('<a class="st-btn alt" href="mailto:' + esc(mail) + '">' + esc(mail) + '</a>');
   if (okUrl(f.site)) btn.push('<a class="st-btn alt" href="' + esc(f.site) + '" target="_blank" rel="noopener">visionsistemi.com</a>');
   return btn.join('');
 }
