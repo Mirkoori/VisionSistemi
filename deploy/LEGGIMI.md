@@ -72,3 +72,7 @@ Sul VPS c'è già nginx, quindi `install.sh` non installa Caddy e usa `deploy/ng
 ## Impostazioni (pagine)
 
 Account e sicurezza (account, password, sessioni aperte, ultimi accessi, "esci da tutti"), Eventi e materiali (giorni di conservazione e limiti), Server e backup (spazio, stato dell'ultima copia letto da `BACKUP_DIR`, di norma `/opt/hub-vision-backup`, e da quanto gira il programma). Una copia più vecchia di 36 ore viene segnata in rosso.
+
+## Porta chiusa dall'esterno
+
+Nel file `.env`, `HOST=127.0.0.1` fa ascoltare il programma solo dall'interno del server: ci arriva soltanto nginx. Senza `HOST` ascolta su tutte le interfacce e dipende dal firewall.

@@ -57,6 +57,7 @@ if [ ! -f "$BASE/.env" ]; then
   PIN="${ADMIN_PIN:-$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)}"
   cat > "$BASE/.env" <<ENV
 PORT=3000
+HOST=127.0.0.1
 ADMIN_PIN=$PIN
 TRUST_PROXY=1
 MAX_FILE_MB=3072

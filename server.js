@@ -815,9 +815,10 @@ export function createHubServer({
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3000;
-  const hub = createHubServer({ port });
+  const host = process.env.HOST || '0.0.0.0'; // dietro nginx: HOST=127.0.0.1, così la porta non è raggiungibile direttamente da fuori
+  const hub = createHubServer({ port, host });
   hub.listen().then((p) => {
-    console.log(`Hub Evento acceso su http://localhost:${p}`);
+    console.log(`Hub Vision acceso su http://${host}:${p}`);
     if (!process.env.ADMIN_PIN) console.log('Attenzione: ADMIN_PIN non impostato, la creazione di nuovi eventi è disattivata.');
   });
 }
