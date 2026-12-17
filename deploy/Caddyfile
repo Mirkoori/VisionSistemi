@@ -11,11 +11,11 @@ __HUB_DOMAIN__ {
 
 	# app statiche (PWA e pagine): file serviti direttamente
 	handle_path /rider/* {
-		root * /opt/hub-evento/apps/rider
+		root * /opt/hub-vision/apps/rider
 		file_server
 	}
 	handle_path /cavalieri/* {
-		root * /opt/hub-evento/apps/cavalieri
+		root * /opt/hub-vision/apps/cavalieri
 		file_server
 	}
 	# Palco Timer (server proprio con WebSocket, porta 3001)
@@ -24,7 +24,7 @@ __HUB_DOMAIN__ {
 	}
 	# programmi da scaricare (Player Evento, script, ecc.)
 	handle_path /download/* {
-		root * /opt/hub-evento/downloads
+		root * /opt/hub-vision/downloads
 		file_server
 	}
 

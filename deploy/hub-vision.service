@@ -1,19 +1,19 @@
 [Unit]
-Description=Hub Evento
+Description=Hub Vision
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/hub-evento/src
-EnvironmentFile=/opt/hub-evento/.env
+WorkingDirectory=/opt/hub-vision/src
+EnvironmentFile=/opt/hub-vision/.env
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=3
-User=hub
+User=hub-vision
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/opt/hub-evento/data
+ReadWritePaths=/opt/hub-vision/data
 
 [Install]
 WantedBy=multi-user.target

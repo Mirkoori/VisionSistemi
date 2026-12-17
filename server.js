@@ -63,7 +63,7 @@ const clip = (v, n) => String(v ?? '').slice(0, n);
 export function createHubServer({
   port = 3000, host = '0.0.0.0', dataDir = path.join(here, 'data'), adminPin = process.env.ADMIN_PIN || '',
   maxFileMb = Number(process.env.MAX_FILE_MB) || 500, eventQuotaMb = Number(process.env.EVENT_QUOTA_MB) || 4096,
-  trustProxy = process.env.TRUST_PROXY === '1', cookieDomain = process.env.COOKIE_DOMAIN || '', backupDir = process.env.BACKUP_DIR || '/opt/hub-backup', retentionDays = Number(process.env.RETENTION_DAYS) || 30,
+  trustProxy = process.env.TRUST_PROXY === '1', cookieDomain = process.env.COOKIE_DOMAIN || '', backupDir = process.env.BACKUP_DIR || '/opt/hub-vision-backup', retentionDays = Number(process.env.RETENTION_DAYS) || 30,
 } = {}) {
   const uploadsDir = path.join(dataDir, 'uploads');
   const dataFile = path.join(dataDir, 'events.json');

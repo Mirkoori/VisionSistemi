@@ -1,4 +1,4 @@
-# Installare Hub Evento su un VPS
+# Installare Hub Vision su un VPS
 
 Server: Ubuntu 24.04, accesso root. Serve un dominio (es. `hub.esempio.it`) con un record `A` che punta all'IP del VPS.
 
@@ -9,29 +9,29 @@ git clone --depth 1 https://github.com/Mirkoori/VisionSistemi.git /root/hub-setu
 cd /root/hub-setup/deploy
 HUB_DOMAIN=hub.esempio.it bash install.sh
 ```
-Alla fine stampa il **PIN staff**: annotalo. Si può cambiare dall'hub (Impostazioni) o in `/opt/hub-evento/.env`.
+Alla fine stampa il **PIN staff**: annotalo. Si può cambiare dall'hub (Impostazioni) o in `/opt/hub-vision/.env`.
 
 Indirizzi: `/` hub · `/timer/` Palco Timer · `/rider/` Rider Evento · `/cavalieri/` PPT Cavalieri.
 
 ## 2. Portare i dati dal vecchio backend (Supabase)
 ```
-systemctl stop hub-evento
-cd /opt/hub-evento/src
-node scripts/migrate-from-supabase.mjs https://dbstgkxqnzbaxxxdgqum.supabase.co/functions/v1/hub-evento IL_PIN_STAFF_VECCHIO --dest /opt/hub-evento/data --dry   # prova
-node scripts/migrate-from-supabase.mjs https://dbstgkxqnzbaxxxdgqum.supabase.co/functions/v1/hub-evento IL_PIN_STAFF_VECCHIO --dest /opt/hub-evento/data
-chown -R hub:hub /opt/hub-evento/data
-systemctl start hub-evento
+systemctl stop hub-vision
+cd /opt/hub-vision/src
+node scripts/migrate-from-supabase.mjs https://dbstgkxqnzbaxxxdgqum.supabase.co/functions/v1/hub-evento IL_PIN_STAFF_VECCHIO --dest /opt/hub-vision/data --dry   # prova
+node scripts/migrate-from-supabase.mjs https://dbstgkxqnzbaxxxdgqum.supabase.co/functions/v1/hub-evento IL_PIN_STAFF_VECCHIO --dest /opt/hub-vision/data
+chown -R hub-vision:hub-vision /opt/hub-vision/data
+systemctl start hub-vision
 ```
 Copia eventi (con link e PIN invariati), contatti, tecnici e file. Si può rilanciare: salta quello che c'è già.
 Il calendario va ricollegato a mano (indirizzo iCal segreto) dal wallet Calendario.
 
 ## 3. Aggiornare
 ```
-bash /opt/hub-evento/src/deploy/update.sh
+bash /opt/hub-vision/src/deploy/update.sh
 ```
 
 ## Backup
-Ogni notte alle 3:30 in `/opt/hub-backup` (14 giorni). Per una copia fuori server aggiungi `OFFSITE=utente@altro-server:/percorso` in `/opt/hub-evento/.env`.
+Ogni notte alle 3:30 in `/opt/hub-vision-backup` (14 giorni). Per una copia fuori server aggiungi `OFFSITE=utente@altro-server:/percorso` in `/opt/hub-vision/.env`.
 
 ## Dopo il passaggio
 Sulle pagine pubbliche (GitHub Pages) l'indirizzo del backend punta ancora a Supabase. Quando il VPS funziona, si cambia con `node scripts/build-pages.mjs https://hub.esempio.it/api` oppure si usa direttamente `https://hub.esempio.it/`, che serve già le pagine.
@@ -44,7 +44,7 @@ Per ogni evento il server crea `data/sftp/CODICE/` con le sottocartelle Presenta
 - un file che metti tu in una sottocartella viene importato nell'evento in circa 30-60 secondi, quando è arrivato per intero (oppure subito con "Controlla la cartella ora" in Materiali, dal link del service);
 - se elimini un file dal portale sparisce anche da qui; eliminarlo da qui non lo toglie dal portale.
 
-Come creare l'accesso SFTP riservato (da fare quando si installa, non prima): un utente `hubsftp` nel gruppo `hub`, bloccato nella cartella `data/sftp` (ChrootDirectory + ForceCommand internal-sftp in sshd_config), solo con chiave pubblica, senza shell.
+Come creare l'accesso SFTP riservato (da fare quando si installa, non prima): un utente `hubsftp` nel gruppo `hub-vision`, bloccato nella cartella `data/sftp` (ChrootDirectory + ForceCommand internal-sftp in sshd_config), solo con chiave pubblica, senza shell.
 La cartella `data/sftp` non va nel backup: i file veri stanno già in `data/uploads`.
 
 ## Accessi dello staff (account, password e verifica in due passaggi)
@@ -67,8 +67,8 @@ Sul VPS c'è già nginx, quindi `install.sh` non installa Caddy e usa `deploy/ng
 - `hub.…` home dello staff (login con account). `app.…` catalogo pubblico delle app gratuite; `app.…/admin` lo staff vede tutte le app. `eventi.…` area eventi dello staff; i link per le agenzie sono `eventi.…/e/CODICE`.
 - Le app sono elencate in `apps.js` con tre livelli: `public` (gratis, nel catalogo), `servizio` (a richiesta: si attivano evento per evento da Eventi > evento > "Servizi attivi" e compaiono solo nel link di quell'evento), `staff` (solo noi). Per aggiungerne una basta una riga.
 - Ogni indirizzo ha il suo accesso. Per entrare una volta sola su tutti e tre, imposta `COOKIE_DOMAIN=visionsistemi.it` nel file `.env`: il cookie di accesso vale allora per tutti i sottodomini (comodo, ma ogni sottodominio diventa un punto che deve restare nostro).
-- Limite da sapere: Timer, Player Evento e Rider stanno ancora su GitHub Pages, quindi chi conosce l'indirizzo diretto può aprirli anche senza passare dall'evento. Il controllo vale davvero solo quando le app saranno ospitate sul VPS (`/opt/hub-evento/apps`).
+- Limite da sapere: Timer, Player Evento e Rider stanno ancora su GitHub Pages, quindi chi conosce l'indirizzo diretto può aprirli anche senza passare dall'evento. Il controllo vale davvero solo quando le app saranno ospitate sul VPS (`/opt/hub-vision/apps`).
 
 ## Impostazioni (pagine)
 
-Account e sicurezza (account, password, sessioni aperte, ultimi accessi, "esci da tutti"), Eventi e materiali (giorni di conservazione e limiti), Server e backup (spazio, stato dell'ultima copia letto da `BACKUP_DIR`, di norma `/opt/hub-backup`, e da quanto gira il programma). Una copia più vecchia di 36 ore viene segnata in rosso.
+Account e sicurezza (account, password, sessioni aperte, ultimi accessi, "esci da tutti"), Eventi e materiali (giorni di conservazione e limiti), Server e backup (spazio, stato dell'ultima copia letto da `BACKUP_DIR`, di norma `/opt/hub-vision-backup`, e da quanto gira il programma). Una copia più vecchia di 36 ore viene segnata in rosso.

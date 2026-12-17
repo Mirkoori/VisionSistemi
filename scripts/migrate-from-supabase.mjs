@@ -2,12 +2,12 @@
 // Copia eventi, contatti, tecnici e materiali dal vecchio backend (Supabase) al server Node.
 // Uso:  node scripts/migrate-from-supabase.mjs <indirizzo> <PIN staff> [--dest cartella-data] [--dry] [--force]
 //   <indirizzo> es. https://xxxx.supabase.co/functions/v1/hub-evento
-//   --dest   cartella dati del server nuovo (default ./data, sul VPS: /opt/hub-evento/data)
+//   --dest   cartella dati del server nuovo (default ./data, sul VPS: /opt/hub-vision/data)
 //   --dry    mostra cosa farebbe senza scrivere niente
 //   --force  sovrascrive gli eventi già presenti con lo stesso codice
 // Si può rilanciare: i file già copiati (stessa dimensione) vengono saltati.
 // Vale anche tra due server Node: aggiungere /api all'indirizzo.
-// Importante: fermare il server nuovo mentre si importa (sudo systemctl stop hub-evento), poi riavviarlo.
+// Importante: fermare il server nuovo mentre si importa (sudo systemctl stop hub-vision), poi riavviarlo.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';

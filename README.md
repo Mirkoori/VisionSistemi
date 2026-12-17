@@ -31,9 +31,9 @@ Apri `http://localhost:3000`, scrivi il PIN di amministrazione: si entra nella h
 
 Serve Node.js 18 o più recente. Una cartella `data/` conserva eventi e file: va inclusa nelle copie di sicurezza.
 
-1. Copia il progetto sul server (per esempio in `/opt/hub-evento`) ed esegui `npm install --omit=dev`.
+1. Copia il progetto sul server (per esempio in `/opt/hub-vision`) ed esegui `npm install --omit=dev`.
 2. Crea il file `.env` partendo da `.env.example` e scegli un `ADMIN_PIN` lungo.
-3. Tieni il programma acceso con systemd (`deploy/hub-evento.service`).
+3. Tieni il programma acceso con systemd (`deploy/hub-vision.service`).
 4. Metti davanti un proxy con HTTPS (esempi in `deploy/nginx-hub.conf` per nginx e `deploy/Caddyfile` per Caddy).
 5. Imposta `TRUST_PROXY=1` nel `.env`, così il blocco dei tentativi sbagliati usa l'indirizzo vero del visitatore.
 

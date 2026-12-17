@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Copia dei dati (eventi, contatti, tecnici, materiali). Tiene 14 giorni in /opt/hub-backup.
-# Copia fuori server (consigliata): imposta OFFSITE in /opt/hub-evento/.env, es.
+# Copia dei dati (eventi, contatti, tecnici, materiali). Tiene 14 giorni in /opt/hub-vision-backup.
+# Copia fuori server (consigliata): imposta OFFSITE in /opt/hub-vision/.env, es.
 #   OFFSITE=utente@altro-server:/percorso/backup     (rsync via SSH con chiave)
 set -euo pipefail
 umask 077   # le copie contengono gli account (password cifrate e chiavi della verifica): solo il proprietario le legge
-BASE=/opt/hub-evento; OUT=/opt/hub-backup; DAY=$(date +%F)
+BASE=/opt/hub-vision; OUT=/opt/hub-vision-backup; DAY=$(date +%F)
 mkdir -p "$OUT/$DAY"
 cp -a "$BASE/data/"*.json "$OUT/$DAY/" 2>/dev/null || true
 [ -f "$BASE/timer/data/rooms.json" ] && cp -a "$BASE/timer/data/rooms.json" "$OUT/$DAY/timer-rooms.json" || true

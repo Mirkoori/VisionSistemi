@@ -3,17 +3,17 @@ Description=Palco Timer
 After=network.target
 
 [Service]
-WorkingDirectory=/opt/hub-evento/timer
+WorkingDirectory=/opt/hub-vision/timer
 Environment=PORT=3001
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=3
-User=hub
+User=hub-vision
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/opt/hub-evento/timer/data
+ReadWritePaths=/opt/hub-vision/timer/data
 
 [Install]
 WantedBy=multi-user.target

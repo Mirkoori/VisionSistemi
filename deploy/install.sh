@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installazione di Hub Evento su un VPS Ubuntu 24.04 appena creato.
+# Installazione di Hub Vision su un VPS Ubuntu 24.04 appena creato.
 # Uso (come root):  HUB_DOMAIN=hub.esempio.it bash install.sh
 # Si può rilanciare senza danni: non cancella mai la cartella data/.
 set -euo pipefail
@@ -9,7 +9,7 @@ REPO_HUB="${REPO_HUB:-https://github.com/Mirkoori/VisionSistemi.git}"
 REPO_TIMER="${REPO_TIMER:-https://github.com/Mirkoori/Timer.git}"
 REPO_RIDER="${REPO_RIDER:-https://github.com/Mirkoori/Rider_evento.git}"
 REPO_CAVALIERI="${REPO_CAVALIERI:-https://github.com/Mirkoori/pptcavalieri.git}"
-BASE=/opt/hub-evento
+BASE=/opt/hub-vision
 [ "$(id -u)" = 0 ] || { echo "Esegui come root (sudo)."; exit 1; }
 
 echo "== Pacchetti di base"
@@ -34,8 +34,8 @@ fi
 fi
 
 echo "== Utente e cartelle"
-id hub >/dev/null 2>&1 || useradd --system --home "$BASE" --shell /usr/sbin/nologin hub
-mkdir -p "$BASE" "$BASE/data/uploads" "$BASE/apps" "$BASE/downloads" /opt/hub-backup
+id hub-vision >/dev/null 2>&1 || useradd --system --home "$BASE" --shell /usr/sbin/nologin hub-vision
+mkdir -p "$BASE" "$BASE/data/uploads" "$BASE/apps" "$BASE/downloads" /opt/hub-vision-backup
 
 clone() { # nome url
   if [ -d "$BASE/$1/.git" ]; then git -C "$BASE/$1" pull --ff-only; else git clone --depth 1 "$2" "$BASE/$1"; fi
@@ -67,14 +67,14 @@ chmod 600 "$BASE/.env"
 
 # i dati stanno fuori dal codice: src/data -> ../data
 ln -sfn "$BASE/data" "$BASE/src/data"
-chown -R hub:hub "$BASE/data"
+chown -R hub-vision:hub-vision "$BASE/data"
 
 echo "== Servizi systemd"
-cp "$BASE/src/deploy/hub-evento.service" /etc/systemd/system/hub-evento.service
+cp "$BASE/src/deploy/hub-vision.service" /etc/systemd/system/hub-vision.service
 systemctl daemon-reload
-systemctl enable --now hub-evento
+systemctl enable --now hub-vision
 cp "$BASE/src/deploy/palco-timer.service" /etc/systemd/system/palco-timer.service
-mkdir -p "$BASE/timer/data" && chown -R hub:hub "$BASE/timer/data"
+mkdir -p "$BASE/timer/data" && chown -R hub-vision:hub-vision "$BASE/timer/data"
 systemctl enable --now palco-timer
 
 if [ "$USE_NGINX" = 1 ]; then
@@ -101,7 +101,7 @@ ufw --force enable
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo "== Backup notturno"
-install -m 755 "$BASE/src/deploy/backup.sh" /usr/local/bin/hub-backup
-echo "30 3 * * * root /usr/local/bin/hub-backup" > /etc/cron.d/hub-backup
+install -m 755 "$BASE/src/deploy/backup.sh" /usr/local/bin/hub-vision-backup
+echo "30 3 * * * root /usr/local/bin/hub-vision-backup" > /etc/cron.d/hub-vision-backup
 
 echo; echo "Fatto. Controlla: https://$HUB_DOMAIN/  (il certificato può metterci un minuto)"
