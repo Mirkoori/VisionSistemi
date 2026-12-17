@@ -24,7 +24,7 @@ async function setup(opts = {}) {
     fd.append('file', new Blob([content]), name);
     return call(code, tok, '/upload', { method: 'POST', body: fd });
   };
-  return { hub, base, make, call, upload, pins, close: async () => { await hub.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return { hub, base, dataDir, make, call, upload, pins, close: async () => { await hub.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 
 test('creare un evento richiede il PIN di amministrazione', async () => {
@@ -440,4 +440,82 @@ test('strumenti in /tools/: indice di cartella e regole di sicurezza dedicate', 
     const home = await fetch(s.base + '/');
     assert.ok(!/unsafe-inline'? blob/.test(home.headers.get('content-security-policy')) && !/script-src/.test(home.headers.get('content-security-policy'))); // il resto del sito resta stretto
   } finally { await s.close(); }
+});
+
+
+import { execFileSync } from 'node:child_process';
+const jsonPost = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+test('ZIP dell\'evento: indirizzo a uso singolo, file con nome vero, valido anche per unzip', async () => {
+  const s = await setup();
+  const { code, links } = await s.make();
+  const big = Buffer.alloc(3 * 1024 * 1024, 7); big[1000] = 99;
+  assert.equal((await s.upload(code, links.agenzia, 'Apertura.pptx', big, { kind: 'presentazioni' })).status, 201);
+  assert.equal((await s.upload(code, links.tecnico, 'Intro.mp4', 'video-finto', { kind: 'video' })).status, 201);
+  assert.equal((await s.upload(code, links.tecnico, 'Intro.mp4', 'altro-video', { kind: 'video' })).status, 201); // stesso nome
+  const og = await s.call(code, links.ospite, '/ticket', jsonPost({}));
+  assert.equal(og.status, 403);
+  const t = await (await s.call(code, links.agenzia, '/ticket', jsonPost({}))).json();
+  assert.match(t.url, /^\/api\/dl\/[a-f0-9]{32}$/);
+  const z = await fetch(s.base + t.url);
+  assert.equal(z.status, 200); assert.equal(z.headers.get('content-type'), 'application/zip');
+  assert.match(z.headers.get('content-disposition'), /\.zip/);
+  const zf = path.join(s.dataDir, 'out.zip'); fs.writeFileSync(zf, Buffer.from(await z.arrayBuffer()));
+  execFileSync('unzip', ['-tq', zf]); // controlla anche i CRC
+  const py = "import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);print('|'.join(sorted(z.namelist())));print(len(z.read('Presentazioni/Apertura.pptx')))";
+  const out = execFileSync('python3', ['-I', '-c', py, zf]).toString().trim().split('\n');
+  assert.equal(out[0], 'Video/Intro (2).mp4|Video/Intro.mp4|Presentazioni/Apertura.pptx'.split('|').sort().join('|'));
+  assert.equal(out[1], String(big.length));
+  assert.equal((await fetch(s.base + t.url)).status, 404); // uso singolo
+  await s.close();
+});
+
+test('scarico singolo con indirizzo a uso singolo', async () => {
+  const s = await setup();
+  const { code, links } = await s.make();
+  const up = await (await s.upload(code, links.agenzia, 'Musica.mp3', 'abcdef', { kind: 'musiche' })).json();
+  const t = await (await s.call(code, links.tecnico, '/ticket', jsonPost({ file: up.file.id }))).json();
+  const r = await fetch(s.base + t.url);
+  assert.equal(await r.text(), 'abcdef');
+  assert.match(r.headers.get('content-disposition'), /Musica\.mp3/);
+  assert.equal((await s.call(code, links.tecnico, '/ticket', jsonPost({ file: 'ffffffffffffffff' }))).status, 404);
+  await s.close();
+});
+
+test('cartella SFTP: specchio con nomi veri, importazione dei file messi a mano', async () => {
+  const s = await setup();
+  const { code, links } = await s.make();
+  const drop = path.join(s.dataDir, 'sftp', code);
+  for (const d of ['Presentazioni', 'Video', 'Musiche', 'Tappo', 'Altro']) assert.ok(fs.statSync(path.join(drop, d)).isDirectory());
+  // un file caricato dall'agenzia compare nella cartella con il suo nome, senza occupare spazio doppio
+  const up = await (await s.upload(code, links.agenzia, 'Scaletta.pdf', 'contenuto', { kind: 'presentazioni' })).json();
+  await new Promise((r) => setTimeout(r, 100));
+  const mir = path.join(drop, 'Presentazioni', 'Scaletta.pdf');
+  assert.equal(fs.readFileSync(mir, 'utf8'), 'contenuto');
+  assert.equal(fs.statSync(mir).ino, fs.statSync(path.join(s.dataDir, 'uploads', code, up.file.id)).ino);
+  // un file messo da noi via SFTP: prima "in arrivo", poi importato
+  const f = path.join(drop, 'Video', 'Finale.mp4'); fs.writeFileSync(f, 'x'.repeat(5000));
+  fs.writeFileSync(path.join(drop, 'Video', 'virus.exe'), 'x');
+  fs.writeFileSync(path.join(drop, 'Video', 'incompleto.mp4.part'), 'x');
+  fs.symlinkSync('/etc/passwd', path.join(drop, 'Altro', 'passwd.txt'));
+  const old = new Date(Date.now() - 60_000); fs.utimesSync(f, old, old);
+  const imp = (tok = links.tecnico) => s.call(code, tok, '/import', { method: 'POST' });
+  assert.equal((await imp(links.agenzia)).status, 403);
+  let j = await (await imp()).json();
+  assert.equal(j.imported, 0); assert.equal(j.waiting, 1);
+  assert.ok(j.skipped.some((x) => /virus\.exe/.test(x.name)));
+  j = await (await imp()).json();
+  assert.equal(j.imported, 1);
+  const ev = await (await s.call(code, links.tecnico)).json();
+  const rec = ev.files.find((x) => x.name === 'Finale.mp4');
+  assert.equal(rec.kind, 'video'); assert.equal(rec.size, 5000);
+  assert.ok(!ev.files.some((x) => /passwd|part|virus/.test(x.name)));
+  assert.equal((await (await imp()).json()).imported, 0); // niente doppioni
+  // si scarica dal portale
+  const t = await (await s.call(code, links.tecnico, '/ticket', jsonPost({ file: rec.id }))).json();
+  assert.equal((await (await fetch(s.base + t.url)).text()).length, 5000);
+  // eliminare dal portale toglie anche il file dalla cartella
+  assert.equal((await s.call(code, links.tecnico, '/files/' + up.file.id, { method: 'DELETE' })).status, 200);
+  assert.ok(!fs.existsSync(mir));
+  await s.close();
 });

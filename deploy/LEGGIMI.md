@@ -35,3 +35,14 @@ Ogni notte alle 3:30 in `/opt/hub-backup` (14 giorni). Per una copia fuori serve
 
 ## Dopo il passaggio
 Sulle pagine pubbliche (GitHub Pages) l'indirizzo del backend punta ancora a Supabase. Quando il VPS funziona, si cambia con `node scripts/build-pages.mjs https://hub.esempio.it/api` oppure si usa direttamente `https://hub.esempio.it/`, che serve già le pagine.
+
+## Cartella SFTP per evento (file grandi, scarico dalla regia)
+
+Per ogni evento il server crea `data/sftp/CODICE/` con le sottocartelle Presentazioni, Video, Musiche, Tappo, Altro:
+
+- i file caricati dalle agenzie compaiono qui con il loro nome vero (collegamento fisico, nessuno spazio doppio);
+- un file che metti tu in una sottocartella viene importato nell'evento in circa 30-60 secondi, quando è arrivato per intero (oppure subito con "Controlla la cartella ora" in Materiali, dal link del service);
+- se elimini un file dal portale sparisce anche da qui; eliminarlo da qui non lo toglie dal portale.
+
+Come creare l'accesso SFTP riservato (da fare quando si installa, non prima): un utente `hubsftp` nel gruppo `hub`, bloccato nella cartella `data/sftp` (ChrootDirectory + ForceCommand internal-sftp in sshd_config), solo con chiave pubblica, senza shell.
+La cartella `data/sftp` non va nel backup: i file veri stanno già in `data/uploads`.

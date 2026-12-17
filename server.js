@@ -7,6 +7,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import busboy from 'busboy';
 import ICAL from 'ical.js';
@@ -64,7 +65,9 @@ export function createHubServer({
 } = {}) {
   const uploadsDir = path.join(dataDir, 'uploads');
   const dataFile = path.join(dataDir, 'events.json');
+  const sftpDir = path.join(dataDir, 'sftp'); // cartelle leggibili per evento (accesso SFTP): file con il loro nome vero
   fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.mkdirSync(sftpDir, { recursive: true });
 
   // ---- impostazioni modificabili dall'hub (config.json); .env resta il valore di partenza ----
   const cfgFile = path.join(dataDir, 'config.json');
@@ -145,6 +148,7 @@ export function createHubServer({
       base.usedBytes = eventBytes(ev); base.quotaBytes = lim.eventQuotaMb * 1048576; base.maxFileBytes = lim.maxFileMb * 1048576;
       base.links = { ospite: ev.tokens.ospite, agenzia: ev.tokens.agenzia, ...(role === 'tecnico' ? { tecnico: ev.tokens.tecnico } : {}) };
       base.expiresAt = ev.expiresAt; base.log = ev.log.slice(-15).reverse();
+      if (role === 'tecnico') base.sftp = { folder: ev.code, last: lastScan.get(ev.code) || null };
     }
     return base;
   }
@@ -156,6 +160,7 @@ export function createHubServer({
   const isExpired = (ev) => ev.purged || today() > ev.expiresAt;
   function purge(ev) {
     fs.rm(path.join(uploadsDir, ev.code), { recursive: true, force: true }, () => {});
+    fs.rm(path.join(sftpDir, ev.code), { recursive: true, force: true }, () => {});
     ev.files = []; ev.slides = []; ev.purged = true; save();
   }
   function sweep() { for (const ev of Object.values(events)) if (!ev.purged && today() > ev.expiresAt) purge(ev); }
@@ -213,7 +218,7 @@ export function createHubServer({
       fs.renameSync(tmpPath, final); tmpPath = null; done = true;
       const kind = KINDS.includes(fields.kind) ? fields.kind : 'altro';
       const rec = { id: meta.id, kind, label: clip(fields.label, 120), name: meta.name, size: meta.size, at: new Date().toISOString() };
-      ev.files.push(rec); logAdd(ev, role, 'caricato', rec.name); save();
+      ev.files.push(rec); logAdd(ev, role, 'caricato', rec.name); save(); mirror(ev, rec);
       send(res, 201, { file: rec });
     }, 20));
     req.pipe(bb);
@@ -240,6 +245,155 @@ export function createHubServer({
     out.on('error', () => abort(500, 'Errore di scrittura.'));
     out.on('finish', () => { if (stop) return; fs.renameSync(tmp, final); pending.delete(id); send(res, 200, { ok: true }); });
     req.pipe(out);
+  }
+
+
+  // ---- cartella SFTP per evento: specchio leggibile dei materiali + importazione dei file messi a mano ----
+  // I file veri stanno in uploads/CODICE/<id>. In sftp/CODICE/<Tipo>/ ce n'è un collegamento fisico (hard link) col nome vero:
+  // non occupa spazio doppio, si scarica da WinSCP/FileZilla e, se ne metti uno nuovo, il server lo importa nell'evento.
+  const KIND_DIR = { presentazioni: 'Presentazioni', video: 'Video', musiche: 'Musiche', tappo: 'Tappo', altro: 'Altro', programma: 'Programma' };
+  const DIR_KIND = { presentazioni: 'presentazioni', video: 'video', musiche: 'musiche', tappo: 'tappo', altro: 'altro' };
+  const dropDir = (ev) => path.join(sftpDir, ev.code);
+  function ensureDrop(ev) { for (const d of ['Presentazioni', 'Video', 'Musiche', 'Tappo', 'Altro']) fs.mkdirSync(path.join(dropDir(ev), d), { recursive: true, mode: 0o775 }); }
+  function walk(dir, cb, depth = 0) {
+    let list; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const d of list) {
+      const full = path.join(dir, d.name); let st; try { st = fs.lstatSync(full); } catch { continue; }
+      if (st.isSymbolicLink()) continue; // mai seguire collegamenti simbolici
+      if (st.isDirectory()) { if (depth < 3) walk(full, cb, depth + 1); } else if (st.isFile()) cb(full, st);
+    }
+  }
+  function uniqueIn(dir, name) {
+    const ext = path.extname(name), base = name.slice(0, name.length - ext.length); let n = name, i = 2;
+    while (fs.existsSync(path.join(dir, n))) n = base + ' (' + i++ + ')' + ext;
+    return n;
+  }
+  function mirror(ev, rec) {
+    try {
+      const dir = path.join(dropDir(ev), KIND_DIR[rec.kind] || 'Altro'); fs.mkdirSync(dir, { recursive: true, mode: 0o775 });
+      const src = path.join(uploadsDir, ev.code, rec.id), dst = path.join(dir, uniqueIn(dir, rec.name));
+      fs.link(src, dst, (e) => { if (e) fs.copyFile(src, dst, () => {}); });
+    } catch {}
+  }
+  function unmirror(ev, upPath) {
+    try { const ino = fs.statSync(upPath).ino; walk(dropDir(ev), (f, st) => { if (st.ino === ino) fs.rmSync(f, { force: true }); }); } catch {}
+  }
+  const seenDrop = new Map(), lastScan = new Map();
+  function importScan(ev) {
+    const out = { imported: 0, waiting: 0, skipped: [], at: new Date().toISOString() };
+    if (ev.purged || isExpired(ev)) return out;
+    ensureDrop(ev);
+    const known = new Set();
+    for (const f of ev.files) { try { known.add(fs.statSync(path.join(uploadsDir, ev.code, f.id)).ino); } catch {} }
+    const now = Date.now(), visited = new Set();
+    walk(dropDir(ev), (full, st) => {
+      const name = path.basename(full), rel = path.relative(dropDir(ev), full), key = ev.code + '/' + rel;
+      if (known.has(st.ino) || /^\.|~$|\.(part|filepart|partial|tmp|crdownload)$/i.test(name)) return;
+      if (ev.files.some((f) => f.name === name && f.size === st.size)) return; // stesso file già presente (es. copia)
+      const ext = path.extname(name).slice(1).toLowerCase();
+      if (!ALLOWED_EXT.has(ext)) { out.skipped.push({ name: rel, reason: 'tipo di file non consentito' }); return; }
+      visited.add(key);
+      const prev = seenDrop.get(key); seenDrop.set(key, { size: st.size, mtimeMs: st.mtimeMs });
+      // si importa solo un file fermo: stessa dimensione e data al giro precedente e nessuna scrittura da almeno 20 secondi
+      if (!prev || prev.size !== st.size || prev.mtimeMs !== st.mtimeMs || now - st.mtimeMs < 20_000) { out.waiting++; return; }
+      if (st.size > lim.maxFileMb * 1048576) { out.skipped.push({ name: rel, reason: 'più grande del limite (' + lim.maxFileMb + ' MB)' }); return; }
+      if (eventBytes(ev) + st.size > lim.eventQuotaMb * 1048576) { out.skipped.push({ name: rel, reason: 'spazio dell\'evento esaurito' }); return; }
+      const id = crypto.randomBytes(8).toString('hex'), dst = path.join(uploadsDir, ev.code, id);
+      try { fs.mkdirSync(path.dirname(dst), { recursive: true }); try { fs.linkSync(full, dst); } catch { fs.copyFileSync(full, dst); } }
+      catch { out.skipped.push({ name: rel, reason: 'copia non riuscita' }); return; }
+      const kind = DIR_KIND[rel.split(path.sep)[0].toLowerCase()] || 'altro';
+      ev.files.push({ id, kind, label: '', name: clip(name, 200), size: st.size, at: new Date().toISOString() });
+      logAdd(ev, 'service', 'importato da SFTP', name); known.add(st.ino); out.imported++;
+    });
+    for (const k of [...seenDrop.keys()]) if (k.startsWith(ev.code + '/') && !visited.has(k)) seenDrop.delete(k);
+    if (out.imported) save();
+    lastScan.set(ev.code, out);
+    return out;
+  }
+  function scanAll() { for (const ev of Object.values(events)) { try { importScan(ev); } catch {} } }
+  const scanner = setInterval(scanAll, 30_000); scanner.unref();
+  // all'avvio: gli eventi già esistenti (o migrati) ricevono la loro cartella con i nomi veri
+  for (const ev of Object.values(events)) {
+    if (ev.purged || isExpired(ev)) continue;
+    try {
+      ensureDrop(ev); const have = new Set(); walk(dropDir(ev), (f, st) => have.add(st.ino));
+      for (const f of ev.files) { try { if (!have.has(fs.statSync(path.join(uploadsDir, ev.code, f.id)).ino)) mirror(ev, f); } catch {} }
+    } catch {}
+  }
+
+  // ---- scarico: indirizzo a uso singolo (il browser scarica direttamente su disco, anche file da GB) ----
+  const tickets = new Map();
+  setInterval(() => { for (const [k, v] of tickets) if (Date.now() - v.at > 120_000) tickets.delete(k); }, 60_000).unref();
+  const crcOf = zlib.crc32 || (() => { const T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; } return (buf, prev = 0) => { let c = ~prev >>> 0; for (let i = 0; i < buf.length; i++) c = T[(c ^ buf[i]) & 0xff] ^ (c >>> 8); return ~c >>> 0; }; })();
+  // ZIP senza compressione (audio e video sono già compressi) in streaming, sempre zip64: nessun limite di 4 GB
+  async function streamZip(res, entries) {
+    let offset = 0;
+    const w = (buf) => new Promise((resolve, reject) => {
+      if (res.destroyed) return reject(new Error('chiuso'));
+      offset += buf.length;
+      if (res.write(buf)) return resolve();
+      const ok = () => { res.off('close', bad); resolve(); }, bad = () => { res.off('drain', ok); reject(new Error('chiuso')); };
+      res.once('drain', ok); res.once('close', bad);
+    });
+    const cd = [];
+    for (const e of entries) {
+      const name = Buffer.from(e.name, 'utf8'), d = new Date(e.at), y = Math.max(1980, d.getUTCFullYear());
+      const time = (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | (d.getUTCSeconds() >> 1), date = ((y - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate();
+      const lho = offset, h = Buffer.alloc(30 + name.length + 20);
+      h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(45, 4); h.writeUInt16LE(0x0808, 6); h.writeUInt16LE(0, 8); h.writeUInt16LE(time, 10); h.writeUInt16LE(date, 12);
+      h.writeUInt32LE(0, 14); h.writeUInt32LE(0xFFFFFFFF, 18); h.writeUInt32LE(0xFFFFFFFF, 22); h.writeUInt16LE(name.length, 26); h.writeUInt16LE(20, 28);
+      name.copy(h, 30); const x = 30 + name.length; h.writeUInt16LE(1, x); h.writeUInt16LE(16, x + 2); h.writeBigUInt64LE(BigInt(e.size), x + 4); h.writeBigUInt64LE(BigInt(e.size), x + 12);
+      await w(h);
+      let crc = 0, n = 0;
+      for await (const chunk of fs.createReadStream(e.path)) { crc = crcOf(chunk, crc); n += chunk.length; await w(chunk); }
+      const dd = Buffer.alloc(24); dd.writeUInt32LE(0x08074b50, 0); dd.writeUInt32LE(crc >>> 0, 4); dd.writeBigUInt64LE(BigInt(n), 8); dd.writeBigUInt64LE(BigInt(n), 16);
+      await w(dd);
+      cd.push({ name, time, date, crc: crc >>> 0, n, lho });
+    }
+    const cdStart = offset;
+    for (const c of cd) {
+      const b = Buffer.alloc(46 + c.name.length + 28);
+      b.writeUInt32LE(0x02014b50, 0); b.writeUInt16LE((3 << 8) | 45, 4); b.writeUInt16LE(45, 6); b.writeUInt16LE(0x0808, 8); b.writeUInt16LE(0, 10);
+      b.writeUInt16LE(c.time, 12); b.writeUInt16LE(c.date, 14); b.writeUInt32LE(c.crc, 16); b.writeUInt32LE(0xFFFFFFFF, 20); b.writeUInt32LE(0xFFFFFFFF, 24);
+      b.writeUInt16LE(c.name.length, 28); b.writeUInt16LE(28, 30); b.writeUInt32LE(33188 * 65536, 38); b.writeUInt32LE(0xFFFFFFFF, 42);
+      c.name.copy(b, 46); const x = 46 + c.name.length; b.writeUInt16LE(1, x); b.writeUInt16LE(24, x + 2);
+      b.writeBigUInt64LE(BigInt(c.n), x + 4); b.writeBigUInt64LE(BigInt(c.n), x + 12); b.writeBigUInt64LE(BigInt(c.lho), x + 20);
+      await w(b);
+    }
+    const z64 = offset, cdSize = z64 - cdStart, t = Buffer.alloc(56 + 20 + 22);
+    t.writeUInt32LE(0x06064b50, 0); t.writeBigUInt64LE(44n, 4); t.writeUInt16LE(45, 12); t.writeUInt16LE(45, 14); t.writeUInt32LE(0, 16); t.writeUInt32LE(0, 20);
+    t.writeBigUInt64LE(BigInt(cd.length), 24); t.writeBigUInt64LE(BigInt(cd.length), 32); t.writeBigUInt64LE(BigInt(cdSize), 40); t.writeBigUInt64LE(BigInt(cdStart), 48);
+    t.writeUInt32LE(0x07064b50, 56); t.writeUInt32LE(0, 60); t.writeBigUInt64LE(BigInt(z64), 64); t.writeUInt32LE(1, 72);
+    t.writeUInt32LE(0x06054b50, 76); t.writeUInt16LE(0, 80); t.writeUInt16LE(0, 82); t.writeUInt16LE(cd.length > 0xFFFE ? 0xFFFF : cd.length, 84); t.writeUInt16LE(cd.length > 0xFFFE ? 0xFFFF : cd.length, 86);
+    t.writeUInt32LE(0xFFFFFFFF, 88); t.writeUInt32LE(0xFFFFFFFF, 92); t.writeUInt16LE(0, 96);
+    await w(t); res.end();
+  }
+  function zipEntries(ev) {
+    const used = new Set(), out = [];
+    for (const f of ev.files) {
+      const p = path.join(uploadsDir, ev.code, f.id); if (!fs.existsSync(p)) continue;
+      const dir = KIND_DIR[f.kind] || 'Altro', ext = path.extname(f.name), base = f.name.slice(0, f.name.length - ext.length);
+      let n = dir + '/' + f.name, i = 2; while (used.has(n.toLowerCase())) n = dir + '/' + base + ' (' + i++ + ')' + ext;
+      used.add(n.toLowerCase()); out.push({ name: n, path: p, size: f.size, at: f.at });
+    }
+    return out;
+  }
+  function handleDl(req, res, id) {
+    const t = tickets.get(id); tickets.delete(id);
+    if (!t || Date.now() - t.at > 120_000) return err(res, 404, 'Scarico scaduto: riprova dal portale.');
+    const ev = events[t.code]; if (!ev || isExpired(ev)) return err(res, 410, 'Evento concluso.');
+    if (t.file) {
+      const rec = ev.files.find((x) => x.id === t.file), p = rec && path.join(uploadsDir, ev.code, rec.id);
+      if (!rec || !fs.existsSync(p)) return err(res, 404, 'File non trovato.');
+      logAdd(ev, t.role, 'scaricato', rec.name); save();
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': rec.size, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(rec.name)}` });
+      return fs.createReadStream(p).pipe(res);
+    }
+    const entries = zipEntries(ev); if (!entries.length) return err(res, 404, 'Nessun file da scaricare.');
+    logAdd(ev, t.role, 'scaricato tutto (zip)', entries.length + ' file'); save();
+    const zname = (ev.name.replace(/[^\p{L}\p{N} _.\-]/gu, '').trim().slice(0, 60) || 'evento') + ' - ' + ev.code + '.zip';
+    res.writeHead(200, { 'content-type': 'application/zip', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(zname)}` });
+    streamZip(res, entries).catch(() => res.destroy());
   }
 
   // ---- calendario ----
@@ -348,7 +502,7 @@ export function createHubServer({
         tokens: { agenzia: tok(), tecnico: tok(), ospite: tok() }, pins: { agenzia: pin6(), tecnico: pin6() }, files: [], log: [], contacts: [],
         createdAt: new Date().toISOString(), expiresAt: addDays(date || today(), date ? lim.retentionDays : 60), purged: false,
       };
-      saveNow();
+      saveNow(); ensureDrop(events[code]);
       return send(res, 201, { code, links: events[code].tokens, pins: events[code].pins, expiresAt: events[code].expiresAt });
     }
     // centro slide: i PC "slave" mandano i file al server, il PC "master" li scarica nella sua cartella. Solo per noi (PIN di amministrazione).
@@ -397,6 +551,8 @@ export function createHubServer({
       }
       return err(res, 404, 'Non trovato.');
     }
+    const dm = /^\/api\/dl\/([a-f0-9]{32})$/.exec(url.pathname);
+    if (dm && req.method === 'GET') return handleDl(req, res, dm[1]);
     const pm = /^\/api\/put\/([a-f0-9]{16})$/.exec(url.pathname);
     if (pm && req.method === 'PUT') return handlePut(req, res, pm[1]);
     const m = /^\/api\/e\/([A-Z0-9]+)(?:\/(.*))?$/.exec(url.pathname);
@@ -448,6 +604,17 @@ export function createHubServer({
       logAdd(ev, role, 'link rigenerato', b.role); save();
       return send(res, 200, { ...publicEvent(ev, role), newPin: pin });
     }
+    if (rest === 'ticket' && req.method === 'POST') { // indirizzo a uso singolo per scaricare un file o tutto l'evento
+      const b = await readJson(req);
+      if (b.file && !ev.files.some((x) => x.id === b.file)) return err(res, 404, 'File non trovato.');
+      if (!b.file && !ev.files.length) return err(res, 404, 'Nessun file da scaricare.');
+      const id = crypto.randomBytes(16).toString('hex'); tickets.set(id, { code: ev.code, role, file: b.file || '', at: Date.now() });
+      return send(res, 200, { url: '/api/dl/' + id });
+    }
+    if (rest === 'import' && req.method === 'POST') { // cerca nella cartella SFTP i file nuovi (solo il service)
+      if (role !== 'tecnico') return err(res, 403, 'Solo il service può importare.');
+      const r = importScan(ev); return send(res, 200, { ...r, event: publicEvent(ev, role) });
+    }
     if (rest === 'upload' && req.method === 'POST') return handleUpload(req, res, ev, role);
     // caricamento in due passi, come sulla versione Supabase: prima si chiede un indirizzo, poi si invia il file, poi si conferma
     if (rest === 'upload-url' && req.method === 'POST') {
@@ -474,11 +641,11 @@ export function createHubServer({
       const kind = KINDS.includes(b.kind) ? b.kind : 'altro';
       if (kind === 'programma') {
         if (!(path.extname(name).slice(1).toLowerCase() in PROG_TYPES)) { fs.rm(fp, { force: true }, () => {}); return err(res, 415, 'Per il programma servono un PDF, una foto o un documento Word.'); }
-        for (const old of ev.files.filter((f) => f.kind === 'programma')) fs.rm(path.join(uploadsDir, ev.code, old.id), { force: true }, () => {});
+        for (const old of ev.files.filter((f) => f.kind === 'programma')) { unmirror(ev, path.join(uploadsDir, ev.code, old.id)); fs.rm(path.join(uploadsDir, ev.code, old.id), { force: true }, () => {}); }
         ev.files = ev.files.filter((f) => f.kind !== 'programma');
       }
       const rec = { id: b.id, kind, label: clip(b.label, 120), name, size: st.size, at: new Date().toISOString() };
-      ev.files.push(rec); logAdd(ev, role, kind === 'programma' ? 'programma caricato' : 'caricato', rec.name); save();
+      ev.files.push(rec); logAdd(ev, role, kind === 'programma' ? 'programma caricato' : 'caricato', rec.name); save(); mirror(ev, rec);
       return send(res, 201, { file: rec });
     }
     const f = /^files\/([a-f0-9]{16})$/.exec(rest);
@@ -486,7 +653,7 @@ export function createHubServer({
       const i = ev.files.findIndex((x) => x.id === f[1]);
       if (i < 0) return err(res, 404, 'File non trovato.');
       const rec = ev.files[i]; const p = path.join(uploadsDir, ev.code, rec.id);
-      if (req.method === 'DELETE') { fs.rm(p, { force: true }, () => {}); ev.files.splice(i, 1); logAdd(ev, role, 'eliminato', rec.name); save(); return send(res, 200, { ok: true }); }
+      if (req.method === 'DELETE') { unmirror(ev, p); fs.rm(p, { force: true }, () => {}); ev.files.splice(i, 1); logAdd(ev, role, 'eliminato', rec.name); save(); return send(res, 200, { ok: true }); }
       if (req.method === 'GET') {
         if (!fs.existsSync(p)) return err(res, 404, 'File non trovato.');
         logAdd(ev, role, 'scaricato', rec.name); save();

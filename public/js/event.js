@@ -140,6 +140,39 @@ function groupHtml() {
       '<div style="display:flex;gap:6px"><button class="btn small" type="button" data-dl="' + f.id + '">Scarica</button><button class="btn small danger" type="button" data-rm="' + f.id + '">Elimina</button></div></div>').join('') + '</div>';
   }).join('');
 }
+// scarico e cartella SFTP: solo sul server nuovo (stesso indirizzo del sito), non sulla vecchia versione Supabase
+const onNode = () => !API.startsWith('http');
+function toolsCard() {
+  if (!onNode() || (!ev.files.length && ev.role !== 'tecnico')) return '';
+  let h = '<div class="card"><h3>Regia</h3>';
+  if (ev.files.length) h += '<p>Scarica tutti i materiali dell\'evento in un unico file ZIP.</p><div class="btns"><button class="btn primary" type="button" id="zipAll">Scarica tutto (ZIP)</button></div><p class="msg" id="msgZ" role="status"></p>';
+  if (ev.role === 'tecnico' && ev.sftp) {
+    const l = ev.sftp.last;
+    h += '<p><b>File grandi via SFTP:</b> collegati con WinSCP o FileZilla alla cartella <b>' + esc(ev.sftp.folder) + '</b> e trascina i file nella sottocartella giusta (Presentazioni, Video, Musiche, Tappo, Altro). ' +
+      'Il server li aggiunge da solo in pochi secondi, quando sono arrivati per intero. Qui sotto trovi anche quelli caricati dalle agenzie, con il loro nome.</p>' +
+      '<div class="btns"><button class="btn small" type="button" id="impNow">Controlla la cartella ora</button></div><p class="msg" id="msgI" role="status">' +
+      (l ? esc(scanText(l)) : '') + '</p>';
+  }
+  return h + '</div>';
+}
+const scanText = (l) => [l.imported ? l.imported + ' importati' : '', l.waiting ? l.waiting + ' in arrivo (attendo che finiscano)' : '', ...(l.skipped || []).map((x) => x.name + ': ' + x.reason)].filter(Boolean).join(' · ') || 'Nessun file nuovo.';
+async function downloadAll(btn) {
+  const m = $('#msgZ'); btn.disabled = true;
+  try {
+    const r = await api('/ticket', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Non riuscito.');
+    const a = document.createElement('a'); a.href = j.url; document.body.appendChild(a); a.click(); a.remove();
+    m.className = 'msg ok'; m.textContent = 'Scarico avviato: il browser lo salva nella cartella Download.';
+  } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
+  btn.disabled = false;
+}
+async function importNow(btn) {
+  const m = $('#msgI'); btn.disabled = true; m.className = 'msg'; m.textContent = 'Controllo…';
+  try {
+    const r = await api('/import', { method: 'POST' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Non riuscito.');
+    ev = { ...ev, ...j.event }; materiali(); const m2 = $('#msgI'); m2.className = 'msg ok'; m2.textContent = scanText(j);
+  } catch (e) { m.className = 'msg err'; m.textContent = e.message; btn.disabled = false; }
+}
 function materiali() {
   if (!canEdit()) { location.hash = ''; return; }
   const pct = Math.min(100, Math.round((ev.usedBytes / ev.quotaBytes) * 100));
@@ -150,7 +183,9 @@ function materiali() {
     '<label for="fl">File</label><input type="file" id="fl" multiple>' +
     '<div class="btns"><button class="btn primary" type="button" id="up">Carica</button></div><p class="msg" id="msgU" role="status"></p>' +
     '<div class="meter" aria-hidden="true"><i style="width:' + pct + '%"></i></div><p>' + fmtSize(ev.usedBytes) + ' usati su ' + fmtSize(ev.quotaBytes) + ' · massimo ' + fmtSize(ev.maxFileBytes) + ' per file</p></div>' +
-    groupHtml() + '</div>';
+    toolsCard() + groupHtml() + '</div>';
+  const zb = $('#zipAll'); if (zb) zb.addEventListener('click', () => downloadAll(zb));
+  const ib = $('#impNow'); if (ib) ib.addEventListener('click', () => importNow(ib));
   app.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.kind; app.querySelectorAll('[data-kind]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
   $('#up').addEventListener('click', uploadFiles);
   app.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', () => download(b.dataset.dl, b)));
@@ -202,6 +237,12 @@ async function uploadFiles() {
 async function download(id, btn) {
   btn.disabled = true; const old = btn.textContent; btn.textContent = '…';
   try {
+    if (onNode()) { // il browser scarica direttamente su disco: nessun limite di memoria, anche per file da GB
+      const rt = await api('/ticket', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: id }) });
+      const jt = await rt.json().catch(() => ({})); if (!rt.ok) throw new Error();
+      const a = document.createElement('a'); a.href = jt.url; document.body.appendChild(a); a.click(); a.remove();
+      btn.textContent = old; btn.disabled = false; return;
+    }
     const r = await api('/files/' + id); if (!r.ok) throw new Error();
     const f = ev.files.find((x) => x.id === id);
     if ((r.headers.get('content-type') || '').includes('application/json')) { // versione Supabase: indirizzo firmato e a scadenza
