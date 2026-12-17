@@ -1,5 +1,5 @@
 /* Catalogo pubblico delle app gratuite (app.visionsistemi.it). Il server manda solo quelle pubbliche. */
-import { esc, icons, API } from './util.js?v=mxrecdwn';
+import { esc, icons, API } from './util.js?v=mxrem5bo';
 
 const app = document.getElementById('app');
 const cols = ['c2', 'c3', 'c1', 'c4', 'c5'];

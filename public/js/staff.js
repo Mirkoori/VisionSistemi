@@ -384,7 +384,7 @@ function route() {
   else if (r === 'contatti/tecnici') tecnici.list();
   else if (r.startsWith('contatti/tecnici/')) tecnici.form(r.slice(17));
   else if (r === 'calendario') calendario.open();
-  else if (r === 'impostazioni') impostazioni.open();
+  else if (r === 'impostazioni' || r.startsWith('impostazioni/')) impostazioni.open(r.split('/')[1] || '');
   else if (r === 'slide') slide.choose();
   else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
   else if (r.startsWith('tool/')) toolPage(r.slice(5));

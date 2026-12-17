@@ -68,3 +68,7 @@ Sul VPS c'è già nginx, quindi `install.sh` non installa Caddy e usa `deploy/ng
 - Le app sono elencate in `apps.js` con tre livelli: `public` (gratis, nel catalogo), `servizio` (a richiesta: si attivano evento per evento da Eventi > evento > "Servizi attivi" e compaiono solo nel link di quell'evento), `staff` (solo noi). Per aggiungerne una basta una riga.
 - Ogni indirizzo ha il suo accesso. Per entrare una volta sola su tutti e tre, imposta `COOKIE_DOMAIN=visionsistemi.it` nel file `.env`: il cookie di accesso vale allora per tutti i sottodomini (comodo, ma ogni sottodominio diventa un punto che deve restare nostro).
 - Limite da sapere: Timer, Player Evento e Rider stanno ancora su GitHub Pages, quindi chi conosce l'indirizzo diretto può aprirli anche senza passare dall'evento. Il controllo vale davvero solo quando le app saranno ospitate sul VPS (`/opt/hub-evento/apps`).
+
+## Impostazioni (pagine)
+
+Account e sicurezza (account, password, sessioni aperte, ultimi accessi, "esci da tutti"), Eventi e materiali (giorni di conservazione e limiti), Server e backup (spazio, stato dell'ultima copia letto da `BACKUP_DIR`, di norma `/opt/hub-backup`, e da quanto gira il programma). Una copia più vecchia di 36 ore viene segnata in rosso.

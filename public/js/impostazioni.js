@@ -1,5 +1,5 @@
 /* Impostazioni: PIN staff, durata dei materiali e limiti di spazio. Solo sul server nuovo (VPS). */
-import { $, esc, API } from './util.js';
+import { $, esc, API, icons } from './util.js';
 import { authCall } from './accesso.js';
 
 const gb = (mb) => String(Math.round((mb / 1024) * 100) / 100).replace('.', ',');
@@ -15,7 +15,7 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (!r.ok) throw new Error(j.error || 'Errore.');
     return j;
   }
-  const head = (sub) => hero('var(--c1)', 'Impostazioni', 'Impostazioni', sub, true).replace('data-go=""', 'data-go=""');
+  const head = (sub, title = 'Impostazioni', back = '') => hero('var(--c1)', 'Impostazioni', title, sub, true).replace('data-go=""', 'data-go="' + back + '"');
 
 
   async function loadAccounts(on) {
@@ -70,27 +70,66 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     }));
   }
 
-  async function open() {
+  const wallet = (cls, n, title, note, href, last) => '<a class="wcard ' + cls + (last ? ' last' : '') + '" href="' + href + '"><div class="top"><span class="n">' + n + '</span><h2>' + esc(title) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(note) + '</p></a>';
+  const when = (iso) => new Date(iso).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const muted = 'style="min-height:0;margin:0 0 6px;font-weight:500;color:var(--muted)"';
+
+  async function open(sub = '') {
     app.innerHTML = head('Caricamento…') + '<div class="list"></div>';
     let s;
     try { s = await call('GET'); } catch (x) { if (!x.locked) app.innerHTML = head('') + '<div class="list"><div class="card"><p class="msg err">' + esc(x.message) + '</p></div></div>'; return; }
-    const L = s.limits;
-    const disk = s.disk ? '<p class="msg" style="font-weight:500;margin:0 0 4px">Spazio libero sul server: <strong>' + fmt(s.disk.freeBytes) + '</strong> su ' + fmt(s.disk.totalBytes) + '. Materiali degli eventi: ' + fmt(s.usedBytes) + '.</p>' +
-      '<div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><div style="height:100%;width:' + Math.min(100, Math.round(((s.disk.totalBytes - s.disk.freeBytes) / s.disk.totalBytes) * 100)) + '%;background:var(--ink)"></div></div>' : '<p class="msg" style="font-weight:500">Spazio sul disco non disponibile.</p>';
-    app.innerHTML = head('Account, conservazione e limiti') + '<div class="list">' +
-      '<div class="card"><h3>Spazio</h3>' + disk + '</div>' +
+    const L = s.limits, B = s.backup || { found: false };
+    if (sub === 'sicurezza') return sicurezza(s);
+    if (sub === 'materiali') return materiali(s, L);
+    if (sub === 'server') return server(s, B);
+    const free = s.disk ? Math.round((s.disk.freeBytes / s.disk.totalBytes) * 100) : null;
+    const bk = !B.found ? 'copie non ancora attive' : !B.last ? 'nessuna copia ancora' : B.ok ? 'ultima copia ' + (B.ageHours < 24 ? 'di oggi' : 'di ieri') : 'copia vecchia: controlla';
+    app.innerHTML = head('Account, materiali e server') + '<nav class="stack">' +
+      wallet('c5', '01', 'Account e sicurezza', s.accounts ? 'Account personali · verifica in due passaggi · accessi' : 'Ora si entra con il PIN: crea gli account', '#impostazioni/sicurezza') +
+      wallet('c1', '02', 'Eventi e materiali', 'Conservazione ' + L.retentionDays + ' giorni · limiti dei file', '#impostazioni/materiali') +
+      wallet('c3', '03', 'Server e backup', (free !== null ? free + '% di spazio libero · ' : '') + bk, '#impostazioni/server') +
+      wallet('c2', '04', 'Calendario', s.calendar ? 'Collegato a Google Calendar' : 'Non ancora collegato', '#calendario', true) + '</nav>';
+  }
+
+  function sicurezza(s) {
+    app.innerHTML = head('Chi può entrare e chi è entrato', 'Account e sicurezza', 'impostazioni') + '<div class="list">' +
+      '<div class="card" id="acc"><h3>Account staff</h3><p class="empty">Carico…</p></div>' +
+      (s.accounts ? '' : '<div class="card"><h3>PIN staff</h3><p class="msg" style="min-height:0;margin:0 0 6px;font-weight:500;color:var(--muted)">' + (s.pinFromHub ? 'Il PIN è stato impostato da qui.' : 'Ora vale il PIN scritto nel file di configurazione del server.') + ' Cambiandolo, il vecchio smette di funzionare.</p>' +
+      '<label for="sp">Nuovo PIN (da 6 a 40 caratteri)</label><input id="sp" type="password" autocomplete="new-password">' +
+      '<div class="btns" style="margin-top:8px"><button class="btn" type="button" id="spin">Cambia PIN</button></div><p class="msg" id="pmsg" role="status"></p></div>') +
+      (s.accounts ? '<div class="card" id="act"><h3>Accessi</h3><p class="empty">Carico…</p></div>' : '') + '</div>';
+    loadAccounts(s.accounts);
+    if (s.accounts) loadActivity();
+    if ($('#spin')) $('#spin').addEventListener('click', async () => {
+      const m = $('#pmsg'), np = $('#sp').value;
+      if (np.length < 6) { m.className = 'msg err'; m.textContent = 'Servono almeno 6 caratteri.'; return; }
+      try { await call('PUT', { newPin: np }); sessionStorage.setItem('hub:admin', np); m.className = 'msg ok'; m.textContent = 'PIN cambiato. Segnalo da qualche parte: non si può rileggere.'; $('#sp').value = ''; } catch (x) { if (!x.locked) { m.className = 'msg err'; m.textContent = x.message; } }
+    });
+  }
+
+  async function loadActivity() {
+    const box = $('#act'); if (!box) return;
+    const r = await authCall('GET', '/activity', null, getAdmin() || '1');
+    if (!r.ok) { box.innerHTML = '<h3>Accessi</h3><p class="msg err">' + esc(r.error || 'Errore.') + '</p>'; return; }
+    const ses = (r.sessions || []).map((x) => '<div class="row"><div class="t"><b>' + esc(x.name) + (x.current ? ' · questo dispositivo' : '') + '</b><small>' + esc(x.user) + ' · ultimo uso ' + esc(when(x.seen)) + ' · entrato ' + esc(when(x.at)) + '</small></div></div>').join('');
+    const log = (r.log || []).map((l) => { const i = l.indexOf(' '); return '<div style="font-size:12px;line-height:1.5;border-top:1px solid var(--line);padding:4px 0"><b>' + esc(when(l.slice(0, i))) + '</b> ' + esc(l.slice(i + 1)) + '</div>'; }).join('');
+    box.innerHTML = '<h3>Accessi</h3><p class="msg" ' + muted + '>Sessioni aperte adesso. Si chiudono da sole dopo 12 ore senza usarle.</p>' + (ses || '<p class="empty">Nessuna.</p>') +
+      '<div class="btns" style="margin-top:8px"><button class="btn small danger" type="button" id="revoke">Esci da tutti i dispositivi</button></div>' +
+      '<h3 style="margin-top:16px">Ultimi eventi</h3>' + (log || '<p class="empty">Ancora nulla.</p>');
+    $('#revoke').addEventListener('click', async (e) => {
+      const b = e.target; if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Sicuro?'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Esci da tutti i dispositivi'; }, 3500); return; }
+      const x = await authCall('POST', '/sessions/revoke', {}, getAdmin() || '1'); if (x.ok) onLocked('Sessioni chiuse. Accedi di nuovo.');
+    });
+  }
+
+  function materiali(s, L) {
+    app.innerHTML = head('Quanto restano i file e quanto possono pesare', 'Eventi e materiali', 'impostazioni') + '<div class="list">' + 
       '<div class="card"><h3>Materiali e limiti</h3>' +
       '<label for="sd">Giorni di conservazione dopo l\'evento</label><input id="sd" inputmode="numeric" value="' + esc(L.retentionDays) + '">' +
       '<label for="sf">Dimensione massima di un file (GB)</label><input id="sf" inputmode="decimal" value="' + gb(L.maxFileMb) + '">' +
       '<label for="sq">Spazio massimo per evento (GB)</label><input id="sq" inputmode="decimal" value="' + gb(L.eventQuotaMb) + '">' +
       '<p class="msg" style="min-height:0;margin:6px 0 0;font-weight:500;color:var(--muted)">I giorni valgono per gli eventi creati da ora in poi. I limiti valgono subito.</p>' +
-      '<div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="ssave">Salva</button></div><p class="msg" id="smsg" role="status"></p></div>' +
-      '<div class="card" id="acc"><h3>Account staff</h3><p class="empty">Carico…</p></div>' +
-      (s.accounts ? '' :       '<div class="card"><h3>PIN staff</h3><p class="msg" style="min-height:0;margin:0 0 6px;font-weight:500;color:var(--muted)">' + (s.pinFromHub ? 'Il PIN è stato impostato da qui.' : 'Ora vale il PIN scritto nel file di configurazione del server.') + ' Cambiandolo, il vecchio smette di funzionare.</p>' +
-      '<label for="sp">Nuovo PIN (da 6 a 40 caratteri)</label><input id="sp" type="password" autocomplete="new-password">' +
-      '<div class="btns" style="margin-top:8px"><button class="btn" type="button" id="spin">Cambia PIN</button></div><p class="msg" id="pmsg" role="status"></p></div>') +
-      '<div class="card"><h3>Calendario</h3><p class="msg" style="min-height:0;margin:0 0 6px;font-weight:500;color:var(--muted)">' + (s.calendar ? 'Collegato a Google Calendar.' : 'Non ancora collegato.') + ' Si gestisce dal wallet Calendario.</p><div class="btns"><a class="btn" href="#calendario">Vai al Calendario</a></div></div></div>';
-    loadAccounts(s.accounts);
+      '<div class="btns" style="margin-top:8px"><button class="btn primary" type="button" id="ssave">Salva</button></div><p class="msg" id="smsg" role="status"></p></div>' + '</div>';
     $('#ssave').addEventListener('click', async () => {
       const m = $('#smsg'); m.className = 'msg'; m.textContent = 'Salvo…';
       const d = Number($('#sd').value), f = toMb($('#sf').value), q = toMb($('#sq').value);
@@ -98,11 +137,20 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
       if (f > q) { m.className = 'msg err'; m.textContent = 'Un file non può essere più grande dello spazio dell\'evento.'; return; }
       try { await call('PUT', { limits: { retentionDays: d, maxFileMb: f, eventQuotaMb: q } }); m.className = 'msg ok'; m.textContent = 'Salvato.'; } catch (x) { if (!x.locked) { m.className = 'msg err'; m.textContent = x.message; } }
     });
-    if ($('#spin')) $('#spin').addEventListener('click', async () => {
-      const m = $('#pmsg'), np = $('#sp').value;
-      if (np.length < 6) { m.className = 'msg err'; m.textContent = 'Servono almeno 6 caratteri.'; return; }
-      try { await call('PUT', { newPin: np }); sessionStorage.setItem('hub:admin', np); m.className = 'msg ok'; m.textContent = 'PIN cambiato. Segnalo da qualche parte: non si può rileggere.'; $('#sp').value = ''; } catch (x) { if (!x.locked) { m.className = 'msg err'; m.textContent = x.message; } }
-    });
+  }
+
+  function server(s, B) {
+    const disk = s.disk ? '<p class="msg" style="font-weight:500;margin:0 0 4px">Spazio libero sul server: <strong>' + fmt(s.disk.freeBytes) + '</strong> su ' + fmt(s.disk.totalBytes) + '. Materiali degli eventi: ' + fmt(s.usedBytes) + '.</p>' +
+      '<div style="height:8px;background:var(--bg);border-radius:4px;overflow:hidden"><div style="height:100%;width:' + Math.min(100, Math.round(((s.disk.totalBytes - s.disk.freeBytes) / s.disk.totalBytes) * 100)) + '%;background:var(--ink)"></div></div>' : '<p class="msg" style="font-weight:500">Spazio sul disco non disponibile.</p>';
+    const warn = s.disk && s.disk.freeBytes / s.disk.totalBytes < 0.1;
+    const backup = !B.found ? '<p class="msg" ' + muted + '>Non trovo la cartella delle copie. È normale in prova: sul server si crea con l\'installazione.</p>'
+      : !B.last ? '<p class="msg err">Nessuna copia ancora: la prima parte alle 3:30.</p>'
+      : '<p class="msg' + (B.ok ? ' ok' : ' err') + '" style="min-height:0;margin:0 0 6px;font-weight:600">Ultima copia: ' + esc(B.last) + ' (' + (B.ageHours < 1 ? 'meno di un\'ora fa' : B.ageHours + ' ore fa') + ')' + (B.ok ? '' : ' · troppo vecchia, controlla il lavoro notturno') + '</p>' +
+        '<p class="msg" ' + muted + '>Copie conservate: ' + B.count + ' (14 giorni). Dati dell\'ultima copia: ' + fmt(B.bytes) + ' (i materiali caricati sono copiati a parte, senza occupare spazio doppio).</p>';
+    app.innerHTML = head('Spazio, copie di sicurezza e stato', 'Server e backup', 'impostazioni') + '<div class="list">' +
+      '<div class="card"><h3>Spazio</h3>' + disk + (warn ? '<p class="msg err">Lo spazio sta finendo: libera materiali vecchi o amplia il disco.</p>' : '') + '</div>' +
+      '<div class="card"><h3>Copie di sicurezza</h3>' + backup + '<p class="msg" ' + muted + '>Ogni notte alle 3:30. Le copie stanno sullo stesso server: per un guasto grave serve anche una copia altrove (<b>OFFSITE</b> nel file di configurazione).</p></div>' +
+      '<div class="card"><h3>Programma</h3><p class="msg" ' + muted + '>In funzione da ' + (s.server ? s.server.uptimeHours : '?') + ' ore · Node ' + esc(s.server ? s.server.node : '?') + '</p></div></div>';
   }
   return { open };
 }

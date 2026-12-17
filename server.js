@@ -63,7 +63,7 @@ const clip = (v, n) => String(v ?? '').slice(0, n);
 export function createHubServer({
   port = 3000, host = '0.0.0.0', dataDir = path.join(here, 'data'), adminPin = process.env.ADMIN_PIN || '',
   maxFileMb = Number(process.env.MAX_FILE_MB) || 500, eventQuotaMb = Number(process.env.EVENT_QUOTA_MB) || 4096,
-  trustProxy = process.env.TRUST_PROXY === '1', cookieDomain = process.env.COOKIE_DOMAIN || '', retentionDays = Number(process.env.RETENTION_DAYS) || 30,
+  trustProxy = process.env.TRUST_PROXY === '1', cookieDomain = process.env.COOKIE_DOMAIN || '', backupDir = process.env.BACKUP_DIR || '/opt/hub-backup', retentionDays = Number(process.env.RETENTION_DAYS) || 30,
 } = {}) {
   const uploadsDir = path.join(dataDir, 'uploads');
   const dataFile = path.join(dataDir, 'events.json');
@@ -463,6 +463,12 @@ export function createHubServer({
     // da qui in poi serve essere dentro (la prima volta, senza account, vale il PIN di amministrazione)
     if (!adminGate()) return;
     const who = req.staff ? req.staff.user : 'PIN';
+    if (sub === 'activity' && req.method === 'GET') return send(res, 200, req.staff ? auth.activity(req) : { log: [], sessions: [] });
+    if (sub === 'sessions/revoke' && post) { // "esci da tutti i dispositivi": chiude ogni sessione di questo account
+      if (!req.staff) return err(res, 400, 'Entra con il tuo account.');
+      auth.revokeAll(req.staff.id); auth.log(`${ip} sessioni chiuse utente=${req.staff.user}`);
+      return send(res, 200, { ok: true }, { 'set-cookie': cookieOf(req, '', 0) });
+    }
     if (sub === 'accounts' && req.method === 'GET') return send(res, 200, { accounts: auth.list(), me: req.staff ? req.staff.id : null });
     if (sub === 'accounts' && post) {
       const b = await readJson(req); const r = auth.create(b);
@@ -497,6 +503,19 @@ export function createHubServer({
     }
     return err(res, 404, 'Non trovato.');
   }
+
+  // stato dell'ultima copia di sicurezza (la fa backup.sh ogni notte): qui si legge soltanto
+  function backupInfo() {
+    try {
+      const days = fs.readdirSync(backupDir).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+      if (!days.length) return { found: true, count: 0, last: null };
+      const last = days[days.length - 1], dir = path.join(backupDir, last);
+      const bytes = fs.readdirSync(dir).reduce((n, f) => { try { return n + fs.statSync(path.join(dir, f)).size; } catch { return n; } }, 0);
+      const t = fs.statSync(dir).mtimeMs, ageHours = Math.round((Date.now() - t) / 3600000);
+      return { found: true, count: days.length, last, at: new Date(t).toISOString(), ageHours, bytes, ok: ageHours <= 36 };
+    } catch { return { found: false }; }
+  }
+  const startedAt = Date.now();
 
   async function api(req, res, url) {
     const ip = ipOf(req);
@@ -540,7 +559,7 @@ export function createHubServer({
       } else if (req.method !== 'GET') return err(res, 405, 'Metodo non consentito.');
       let disk = null; try { const st = fs.statfsSync(dataDir); disk = { freeBytes: st.bavail * st.bsize, totalBytes: st.blocks * st.bsize }; } catch { /* non disponibile */ }
       const usedBytes = Object.values(events).reduce((n, e) => n + eventBytes(e), 0);
-      return send(res, 200, { limits: { ...lim }, pinFromHub: !!cfg.pinHash, accounts: auth.hasAccounts(), disk, usedBytes, calendar: !!cfg.icalUrl });
+      return send(res, 200, { limits: { ...lim }, pinFromHub: !!cfg.pinHash, accounts: auth.hasAccounts(), backup: backupInfo(), server: { uptimeHours: Math.round((Date.now() - startedAt) / 360000) / 10, node: process.version }, disk, usedBytes, calendar: !!cfg.icalUrl });
     }
     if (url.pathname === '/api/calendar') { // calendario: copia di sola lettura di Google Calendar. L'indirizzo segreto resta qui.
       if (!adminGate()) return;

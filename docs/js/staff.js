@@ -1,9 +1,9 @@
-import { createSlide } from './slide.js?v=mxrecdwn';
-import { createCalendario } from './calendario.js?v=mxrecdwn';
-import { createImpostazioni } from './impostazioni.js?v=mxrecdwn';
-import { createTecnici } from './tecnici.js?v=mxrecdwn';
-import { authState, authCall, loginScreen } from './accesso.js?v=mxrecdwn';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxrecdwn';
+import { createSlide } from './slide.js?v=mxrem5bo';
+import { createCalendario } from './calendario.js?v=mxrem5bo';
+import { createImpostazioni } from './impostazioni.js?v=mxrem5bo';
+import { createTecnici } from './tecnici.js?v=mxrem5bo';
+import { authState, authCall, loginScreen } from './accesso.js?v=mxrem5bo';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxrem5bo';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -384,7 +384,7 @@ function route() {
   else if (r === 'contatti/tecnici') tecnici.list();
   else if (r.startsWith('contatti/tecnici/')) tecnici.form(r.slice(17));
   else if (r === 'calendario') calendario.open();
-  else if (r === 'impostazioni') impostazioni.open();
+  else if (r === 'impostazioni' || r.startsWith('impostazioni/')) impostazioni.open(r.split('/')[1] || '');
   else if (r === 'slide') slide.choose();
   else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
   else if (r.startsWith('tool/')) toolPage(r.slice(5));

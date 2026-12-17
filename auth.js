@@ -122,6 +122,22 @@ export function createAuth({ dataDir, issuer = 'Hub Vision' }) {
       pending.delete(pendingToken); fails.delete(acc.user); saveAcc();
       return { token: startSession(acc), account: pub(acc), recovery, usedRecovery };
     },
+    /** ultime righe del registro accessi e sessioni aperte (senza mai mostrare i cookie) */
+    activity(req) {
+      let lines = [];
+      try {
+        const st = fs.statSync(logFile), len = Math.min(st.size, 65536), buf = Buffer.alloc(len), fd = fs.openSync(logFile, 'r');
+        fs.readSync(fd, buf, 0, len, st.size - len); fs.closeSync(fd);
+        lines = buf.toString('utf8').split('\n').filter(Boolean); if (st.size > len) lines.shift(); // la prima riga può essere tagliata
+        lines = lines.slice(-40).reverse();
+      } catch { /* ancora nessun accesso */ }
+      const m = /(?:^|;\s*)hub_session=([a-f0-9]{64})/.exec(req.headers.cookie || ''), cur = m ? sha(m[1]) : '', now = Date.now();
+      const open = Object.entries(sessions).filter(([, x]) => now - x.at <= SESSION_MAX_MS && now - x.seen <= SESSION_IDLE_MS && byId(x.uid))
+        .map(([h, x]) => ({ user: byId(x.uid).user, name: byId(x.uid).name, at: new Date(x.at).toISOString(), seen: new Date(x.seen).toISOString(), current: h === cur }))
+        .sort((a, b) => b.seen.localeCompare(a.seen));
+      return { log: lines, sessions: open };
+    },
+    revokeAll(uid) { revoke(uid); return { ok: true }; },
     logout(req) {
       const m = /(?:^|;\s*)hub_session=([a-f0-9]{64})/.exec(req.headers.cookie || ''); if (m && sessions[sha(m[1])]) { delete sessions[sha(m[1])]; saveSes(); }
     },
