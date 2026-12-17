@@ -3,14 +3,16 @@
 //   servizio a richiesta: le attiviamo noi evento per evento e compaiono solo nel link di quell'evento
 //   staff    solo per noi
 // Lo staff le vede tutte. Per aggiungere un'app basta una riga qui.
+// url = dove la apre lo staff (sul server). eventUrl = dove la aprono le agenzie dal link dell'evento: finché non c'è l'accesso per singolo evento
+// resta l'indirizzo vecchio (GitHub Pages) per le app a richiesta già pubblicate lì.
 export const ACCESS_LABEL = { public: 'Gratis · pubblica', servizio: 'A richiesta', staff: 'Solo staff' };
 
 export const APPS = [
-  { id: 'rider', name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/', access: 'public' },
-  { id: 'timer', name: 'Palco Timer', note: 'Timer per sala, relatore e moderatore', url: 'https://mirkoori.github.io/Timer/', access: 'servizio' },
+  { id: 'rider', name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: '/rider/', access: 'public' },
+  { id: 'timer', name: 'Palco Timer', note: 'Timer per sala, relatore e moderatore', url: '/timer/', eventUrl: 'https://mirkoori.github.io/Timer/', access: 'servizio' },
   { id: 'player', name: 'Player Evento', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html', access: 'servizio' },
   { id: 'montaggio', name: 'Montaggio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: '/tools/montaggio/', access: 'servizio' },
-  { id: 'cavalieri', name: 'PPT Cavalieri', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'https://mirkoori.github.io/pptcavalieri/', access: 'staff' },
+  { id: 'cavalieri', name: 'PPT Cavalieri', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: '/cavalieri/', access: 'staff' },
   { id: 'ppt-playlist', name: 'PPT Playlist', note: 'Windows: apre le presentazioni in sequenza', access: 'staff',
     files: [{ name: 'AVVIA.bat', href: 'tools/ppt-playlist/AVVIA.bat' }, { name: 'PPT-Playlist.ps1', href: 'tools/ppt-playlist/PPT-Playlist.ps1' }],
     help: [
@@ -29,4 +31,4 @@ const pubApp = ({ id, name, note, url, access }) => ({ id, name, note, url, acce
 /** elenco per chi guarda: il pubblico vede solo le gratuite, lo staff tutte (con istruzioni e file) */
 export const appsFor = (staff) => (staff ? APPS.map((a) => ({ ...a })) : APPS.filter((a) => a.access === 'public').map(pubApp));
 /** app a richiesta attivate per un evento */
-export const eventApps = (ids = []) => APPS.filter((a) => a.access === 'servizio' && ids.includes(a.id)).map(pubApp);
+export const eventApps = (ids = []) => APPS.filter((a) => a.access === 'servizio' && ids.includes(a.id)).map((a) => pubApp({ ...a, url: a.eventUrl || a.url }));
