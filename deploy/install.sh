@@ -18,8 +18,8 @@ apt-get update -y
 apt-get install -y curl git rsync ufw unattended-upgrades ca-certificates
 
 echo "== Node.js e npm (dai pacchetti di Ubuntu: niente script scaricati da internet)"
-if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then apt-get install -y nodejs; fi
-command -v npm >/dev/null || apt-get install -y npm
+if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then apt-get install -y --no-install-recommends nodejs; fi
+command -v npm >/dev/null || apt-get install -y --no-install-recommends npm   # senza i pacchetti "consigliati": 360 librerie invece di 570 (niente compilatori)
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
 [ "$NODE_MAJOR" -ge 20 ] || { echo "Node.js $NODE_MAJOR è troppo vecchio: serve la 20 o più recente. Mi fermo."; exit 1; }
 echo "Node $(node -v), npm $(npm -v)"
