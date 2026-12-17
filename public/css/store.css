@@ -65,3 +65,10 @@ body{background:#f4f6f9}
 }
 @media(prefers-reduced-motion:reduce){.st-slide,.st-ic{transition:none}}
 .st-about>div{flex:1 1 320px;min-width:0}.st-20{flex:none}
+/* righe allineate al banner: pannello a tutta larghezza + colonne fisse */
+.st-sec>h2{margin:26px 0 12px}
+.st-row{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:22px 18px;overflow:visible!important;background:#fff;border-radius:22px;padding:22px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.st-card{width:auto!important}
+.st-ic{width:100%!important;height:auto!important;aspect-ratio:1;max-width:170px}
+.st-card .st-badge{max-width:100%}
+@media(max-width:700px){.st-row{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));padding:14px;gap:16px 12px}}
