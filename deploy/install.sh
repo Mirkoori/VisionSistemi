@@ -23,11 +23,14 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   apt-get install -y nodejs
 fi
 
+USE_NGINX=0; command -v nginx >/dev/null && USE_NGINX=1   # sul nostro VPS c'è già nginx: Caddy andrebbe in conflitto sulle porte 80 e 443
+if [ "$USE_NGINX" = 1 ]; then echo "== nginx già presente: non installo Caddy"; else
 echo "== Caddy (HTTPS automatico)"
 if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y && apt-get install -y caddy
+fi
 fi
 
 echo "== Utente e cartelle"
@@ -74,9 +77,22 @@ cp "$BASE/src/deploy/palco-timer.service" /etc/systemd/system/palco-timer.servic
 mkdir -p "$BASE/timer/data" && chown -R hub:hub "$BASE/timer/data"
 systemctl enable --now palco-timer
 
-echo "== Caddy"
-sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" "$BASE/src/deploy/Caddyfile" > /etc/caddy/Caddyfile
-systemctl reload caddy || systemctl restart caddy
+if [ "$USE_NGINX" = 1 ]; then
+  echo "== nginx"
+  sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" "$BASE/src/deploy/nginx-hub.conf" > /etc/nginx/sites-available/hub-vision
+  if grep -rlE "server_name[^;]*\b$HUB_DOMAIN\b" /etc/nginx/sites-enabled/ 2>/dev/null | grep -v hub-vision >/dev/null; then
+    echo "ATTENZIONE: in /etc/nginx/sites-enabled c'è già un sito per $HUB_DOMAIN (la pagina in costruzione)."
+    echo "Non lo tocco. Quando sei pronto: rimuovilo da sites-enabled, poi  ln -s /etc/nginx/sites-available/hub-vision /etc/nginx/sites-enabled/  &&  nginx -t && systemctl reload nginx"
+  else
+    ln -sf /etc/nginx/sites-available/hub-vision /etc/nginx/sites-enabled/hub-vision
+    nginx -t && systemctl reload nginx
+  fi
+  echo "HTTPS: certbot --nginx -d $HUB_DOMAIN   (poi imposta TRUST_PROXY=1 in $BASE/.env)"
+else
+  echo "== Caddy"
+  sed -e "s/__HUB_DOMAIN__/$HUB_DOMAIN/g" "$BASE/src/deploy/Caddyfile" > /etc/caddy/Caddyfile
+  systemctl reload caddy || systemctl restart caddy
+fi
 
 echo "== Firewall (solo SSH, HTTP, HTTPS) e aggiornamenti di sicurezza automatici"
 ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null

@@ -15,7 +15,7 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (!r.ok) throw new Error(j.error || 'Errore.');
     return j;
   }
-  const head = (sub) => hero('var(--c1)', '06 · Impostazioni', 'Impostazioni', sub, true).replace('data-go=""', 'data-go=""');
+  const head = (sub) => hero('var(--c1)', 'Impostazioni', 'Impostazioni', sub, true).replace('data-go=""', 'data-go=""');
 
 
   async function loadAccounts(on) {

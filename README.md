@@ -34,7 +34,7 @@ Serve Node.js 18 o più recente. Una cartella `data/` conserva eventi e file: va
 1. Copia il progetto sul server (per esempio in `/opt/hub-evento`) ed esegui `npm install --omit=dev`.
 2. Crea il file `.env` partendo da `.env.example` e scegli un `ADMIN_PIN` lungo.
 3. Tieni il programma acceso con systemd (`deploy/hub-evento.service`).
-4. Metti davanti un proxy con HTTPS (esempio con Caddy in `deploy/Caddyfile`; con nginx imposta `client_max_body_size` almeno come `MAX_FILE_MB`).
+4. Metti davanti un proxy con HTTPS (esempi in `deploy/nginx-hub.conf` per nginx e `deploy/Caddyfile` per Caddy).
 5. Imposta `TRUST_PROXY=1` nel `.env`, così il blocco dei tentativi sbagliati usa l'indirizzo vero del visitatore.
 
 Variabili: `ADMIN_PIN`, `PORT`, `MAX_FILE_MB` (default 500), `EVENT_QUOTA_MB` (default 4096), `TRUST_PROXY`, `RETENTION_DAYS` (default 30).

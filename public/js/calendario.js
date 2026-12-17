@@ -15,7 +15,7 @@ export function createCalendario({ app, hero, getAdmin, getEvents, onLocked }) {
   const dayName = (k) => new Date(k + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
   const addDay = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const ago = (iso) => { if (!iso) return 'mai'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'adesso' : m < 60 ? m + ' min fa' : Math.round(m / 60) + ' h fa'; };
-  const head = () => hero('var(--c5)', '03 · Calendario', 'Calendario', 'Da Google Calendar, in sola lettura', true).replace('data-go=""', 'data-go=""');
+  const head = () => hero('var(--c5)', 'Calendario', 'Calendario', 'Da Google Calendar, in sola lettura', true).replace('data-go=""', 'data-go=""');
 
   function connectForm(msg) {
     app.innerHTML = head() + '<div class="list"><form class="card" id="cf" autocomplete="off"><h3 style="margin-top:0">Collega Google Calendar</h3>' +

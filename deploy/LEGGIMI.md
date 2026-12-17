@@ -52,6 +52,12 @@ La cartella `data/sftp` non va nel backup: i file veri stanno già in `data/uplo
 - All'inizio si entra con `ADMIN_PIN`. In Impostazioni > Account staff si crea il primo account: **da quel momento il PIN non apre più nulla** e si entra solo con nome utente, password (almeno 12 caratteri) e codice dell'app.
 - Al primo accesso di ogni account si attiva la verifica (QR da leggere con Google Authenticator o simili) e vengono mostrati 10 codici di recupero, una volta sola.
 - Se uno perde il telefono e i codici, l'altro account usa "Azzera verifica" (e "Nuova password" se serve). Se si perdono tutti e due gli account, si ricomincia dal server: cancella `data/accounts.json` e `data/sessions.json` e riavvia, così torna valido il PIN.
-- Blocco: dopo 6 errori su un nome utente, 15 minuti di pausa; sessione chiusa dopo 12 ore senza usarla (7 giorni al massimo). Il cookie è `HttpOnly`, `SameSite=Strict` e `Secure` quando il sito è su HTTPS (serve `TRUST_PROXY=1` dietro Caddy).
+- Blocco: dopo 6 errori su un nome utente, 15 minuti di pausa; sessione chiusa dopo 12 ore senza usarla (7 giorni al massimo). Il cookie è `HttpOnly`, `SameSite=Strict` e `Secure` quando il sito è su HTTPS (serve `TRUST_PROXY=1` dietro nginx o Caddy).
 - `data/access.log` registra accessi, errori e modifiche agli account (mai password o codici). `data/accounts.json` e `data/sessions.json` hanno permessi 0600 e vanno trattati come segreti.
 - Le agenzie e i service con il link dell'evento non usano gli account: restano link segreto + PIN dell'evento.
+
+## nginx (il nostro VPS)
+
+Sul VPS c'è già nginx, quindi `install.sh` non installa Caddy e usa `deploy/nginx-hub.conf` (proxy verso le porte 3000 e 3001, file grandi senza copie temporanee, indirizzo vero del visitatore passato al programma).
+- Il sito di prova "Pagina in costruzione" (`/var/www/hub`) usa lo stesso nome `hub.visionsistemi.it`: lo script non lo tocca e avvisa. Si toglie da `sites-enabled` solo al momento del passaggio, d'accordo con chi gestisce il server.
+- Il certificato HTTPS si aggiunge con `certbot --nginx -d hub.visionsistemi.it`; poi `TRUST_PROXY=1` nel file `.env`.

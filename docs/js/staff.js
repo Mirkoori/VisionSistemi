@@ -1,9 +1,9 @@
-import { createSlide } from './slide.js?v=mxrdwlgs';
-import { createCalendario } from './calendario.js?v=mxrdwlgs';
-import { createImpostazioni } from './impostazioni.js?v=mxrdwlgs';
-import { createTecnici } from './tecnici.js?v=mxrdwlgs';
-import { authState, authCall, loginScreen } from './accesso.js?v=mxrdwlgs';
-import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxrdwlgs';
+import { createSlide } from './slide.js?v=mxrdydij';
+import { createCalendario } from './calendario.js?v=mxrdydij';
+import { createImpostazioni } from './impostazioni.js?v=mxrdydij';
+import { createTecnici } from './tecnici.js?v=mxrdydij';
+import { authState, authCall, loginScreen } from './accesso.js?v=mxrdydij';
+import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js?v=mxrdydij';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
 const app = document.getElementById('app');
@@ -49,7 +49,7 @@ function lock(msg) {
     setAdmin('');
     return loginScreen({ app, vlogo, msg, onDone: async () => { setAdmin('1'); try { events = (await adminApi('GET')).events; location.hash = ''; route(); } catch (x) { lock(x.message); } } });
   }
-  app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Evento</h1>' +
+  app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Vision</h1>' +
     '<p class="sub">Area riservata</p></div><div class="list"><form class="card" id="lf" autocomplete="off"><label for="ap">PIN di amministrazione</label>' +
     '<input type="password" id="ap" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><div class="btns"><button class="btn primary" type="submit">Entra</button></div>' +
     '<p class="msg' + (msg ? ' err' : '') + '" id="lm" role="status">' + esc(msg || '') + '</p></form>' +
@@ -61,26 +61,32 @@ function lock(msg) {
 }
 
 const hero = (color, section, title, sub, back) => '<div class="hero" style="background:' + color + '"><div class="topbar">' +
-  (back ? '<button class="icon-btn" type="button" data-go="" aria-label="Indietro">' + icons.back + '</button>' : '<span class="tag">Hub Evento</span>') +
+  (back ? '<button class="icon-btn" type="button" data-go="" aria-label="Indietro">' + icons.back + '</button>' : '<span class="tag">Hub Vision</span>') +
   '<span class="tag">' + esc(section) + '</span></div><h1 class="big">' + esc(title) + '</h1>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div>';
 
 function home() {
   app.innerHTML = '<div class="hero plain"><div class="topbar">' + vlogo() +
-    '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Evento</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
+    '<button class="btn small" type="button" id="out">Esci</button></div><h1 class="big">Hub<br>Vision</h1><p class="sub">Tutto quello che serve al service.</p></div>' +
     '<nav class="stack">' +
-    '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">01</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia</p></a>' +
-    '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">02</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p></a>' +
-    '<a class="wcard c5" href="#calendario"><div class="top"><span class="n">03</span><h2>Calendario</h2>' + icons.arrow + '</div><p class="s">Da Google Calendar · accavallamenti</p></a>' +
-    '<a class="wcard c3" href="#slide"><div class="top"><span class="n">04</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
-    '<a class="wcard c2" href="#tools"><div class="top"><span class="n">05</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
-    '<a class="wcard c1 last" href="#impostazioni"><div class="top"><span class="n">06</span><h2>Impostazioni</h2>' + icons.arrow + '</div><p class="s">PIN · conservazione · spazio sul server</p></a></nav>';
+    '<a class="wcard c1" href="#gestione"><div class="top"><span class="n">01</span><h2>Gestione eventi</h2>' + icons.arrow + '</div><p class="s">Eventi · contatti · calendario · centro slide</p></a>' +
+    '<a class="wcard c2" href="#applicazioni"><div class="top"><span class="n">02</span><h2>Applicazioni</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
+    '<a class="wcard c3 last" href="#impostazioni"><div class="top"><span class="n">03</span><h2>Impostazioni</h2>' + icons.arrow + '</div><p class="s">Account · conservazione · spazio sul server</p></a></nav>';
   $('#out').addEventListener('click', async () => { if (accountMode) await authCall('POST', '/logout', {}, getAdmin() || '1').catch(() => {}); setAdmin(''); lock(''); });
+}
+
+// Gestione eventi: tutto quello che serve per preparare e seguire un evento
+function gestione() {
+  app.innerHTML = hero('var(--c1)', 'Gestione eventi', 'Gestione eventi', 'Preparare e seguire un evento', true) + '<nav class="stack">' +
+    '<a class="wcard c1" href="#eventi"><div class="top"><span class="n">01</span><h2>Eventi</h2>' + icons.arrow + '</div><p class="s">Crea un evento · programma · materiali · link</p></a>' +
+    '<a class="wcard c4" href="#contatti"><div class="top"><span class="n">02</span><h2>Contatti</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia · tecnici</p></a>' +
+    '<a class="wcard c5" href="#calendario"><div class="top"><span class="n">03</span><h2>Calendario</h2>' + icons.arrow + '</div><p class="s">Da Google Calendar · accavallamenti</p></a>' +
+    '<a class="wcard c3 last" href="#slide"><div class="top"><span class="n">04</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a></nav>';
 }
 
 // Contatti: due wallet, agenzie e tecnici
 function contattiHub() {
   const nAg = events.filter((e) => !e.purged).reduce((n, e) => n + (e.contacts || []).length, 0);
-  app.innerHTML = hero('var(--c4)', '01 · Contatti', 'Contatti', '', true) + '<nav class="stack">' +
+  app.innerHTML = hero('var(--c4)', 'Contatti', 'Contatti', '', true) + '<nav class="stack">' +
     '<a class="wcard c4" href="#contatti/agenzie"><div class="top"><span class="n">01</span><h2>Agenzie</h2>' + icons.arrow + '</div><p class="s">Referenti divisi per agenzia · ' + nAg + '</p></a>' +
     '<a class="wcard c2 last" href="#contatti/tecnici"><div class="top"><span class="n">02</span><h2>Tecnici</h2>' + icons.arrow + '</div><p class="s">Chi lavora con noi · invio link evento</p></a></nav>';
 }
@@ -251,7 +257,7 @@ async function saveContacts(code, mutate) {
 function rerender() { route(); } // ridisegna la pagina corrente
 
 function eventi() {
-  app.innerHTML = hero('var(--c1)', '02 · Eventi', 'Eventi', 'Un evento, un link, un portale', true) + '<div class="list">' +
+  app.innerHTML = hero('var(--c1)', 'Eventi', 'Eventi', 'Un evento, un link, un portale', true) + '<div class="list">' +
     '<a class="btn primary" href="#nuovo" style="display:block;text-align:center;margin-bottom:6px">Crea evento</a>' +
     (events.length ? events.map((e) => {
       const meta = [e.date && dayShort(e.date), e.venue].filter(Boolean).join(' · ');
@@ -325,7 +331,7 @@ function wirePanel() {
 
 function tools() {
   const cols = ['c2', 'c3', 'c1', 'c4'];
-  app.innerHTML = hero('var(--c2)', '05 · Tools', 'Tools', 'Gli strumenti del service', true) + '<nav class="stack">' +
+  app.innerHTML = hero('var(--c2)', 'Applicazioni', 'Applicazioni', 'Gli strumenti del service', true) + '<nav class="stack">' +
     TOOLS.map((t, i) => {
       const href = t.help ? '#tool/' + esc(t.id) : esc(t.url), ext = t.help ? '' : ' target="_blank" rel="noopener"';
       return '<a class="wcard ' + cols[i % cols.length] + (i === TOOLS.length - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + '</p></a>';
@@ -335,8 +341,8 @@ function tools() {
 // pagina del singolo tool: istruzioni base e poi il pulsante per andare al programma
 function toolPage(id) {
   const t = TOOLS.find((x) => x.id === id);
-  if (!t) { location.hash = '#tools'; return; }
-  app.innerHTML = hero('var(--c2)', 'Tools', t.name, t.note, true).replace('data-go=""', 'data-go="tools"') + '<div class="list"><div class="card"><h3>Come si usa</h3>' +
+  if (!t) { location.hash = '#applicazioni'; return; }
+  app.innerHTML = hero('var(--c2)', 'Applicazioni', t.name, t.note, true).replace('data-go=""', 'data-go="applicazioni"') + '<div class="list"><div class="card"><h3>Come si usa</h3>' +
     '<ol class="help" style="margin:6px 0 14px;padding-left:20px;font-size:14px;line-height:1.55;font-weight:500">' + t.help.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
     '<div class="btns">' + (t.files ? t.files.map((f, i) => '<a class="btn' + (i ? '' : ' primary') + '" href="' + esc(f.href) + '" download="' + esc(f.name) + '">Scarica ' + esc(f.name) + '</a>').join('') : '<a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a>') + '</div></div></div>';
 }
@@ -345,7 +351,7 @@ const tecnici = createTecnici({ app, hero, getAdmin, getEvents: () => events, on
 const impostazioni = createImpostazioni({ app, hero, getAdmin, onLocked: (m) => lock(m), onAccountsOn: (m) => { accountMode = true; lock(m); } });
 const calendario = createCalendario({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
-const routes = { eventi, tools };
+const routes = { eventi, tools, applicazioni: tools, gestione };
 function route() {
   const r = location.hash.replace('#', '');
   slide.stop();
@@ -367,7 +373,8 @@ function route() {
   else (routes[r] || home)();
   window.scrollTo(0, 0);
 }
-app.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
+const IN_GESTIONE = new Set(['eventi', 'contatti', 'calendario', 'slide']); // da queste pagine "indietro" torna a Gestione eventi
+app.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go === '' && IN_GESTIONE.has(location.hash.slice(1)) ? 'gestione' : b.dataset.go; });
 window.addEventListener('hashchange', () => { if (getAdmin()) route(); });
 
 (async function start() {

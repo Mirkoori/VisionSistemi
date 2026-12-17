@@ -1,6 +1,6 @@
 /* Impostazioni: PIN staff, durata dei materiali e limiti di spazio. Solo sul server nuovo (VPS). */
-import { $, esc, API } from './util.js?v=mxrdwlgs';
-import { authCall } from './accesso.js?v=mxrdwlgs';
+import { $, esc, API } from './util.js?v=mxrdydij';
+import { authCall } from './accesso.js?v=mxrdydij';
 
 const gb = (mb) => String(Math.round((mb / 1024) * 100) / 100).replace('.', ',');
 const toMb = (v) => Math.round(Number(String(v).replace(',', '.')) * 1024);
@@ -15,7 +15,7 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (!r.ok) throw new Error(j.error || 'Errore.');
     return j;
   }
-  const head = (sub) => hero('var(--c1)', '06 · Impostazioni', 'Impostazioni', sub, true).replace('data-go=""', 'data-go=""');
+  const head = (sub) => hero('var(--c1)', 'Impostazioni', 'Impostazioni', sub, true).replace('data-go=""', 'data-go=""');
 
 
   async function loadAccounts(on) {
