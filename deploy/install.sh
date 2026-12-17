@@ -54,7 +54,7 @@ echo "== Dipendenze"
 
 echo "== Configurazione (.env)"
 if [ ! -f "$BASE/.env" ]; then
-  PIN="${ADMIN_PIN:-$(head -c 9 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 10)}"
+  PIN="${ADMIN_PIN:-$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)}"
   cat > "$BASE/.env" <<ENV
 PORT=3000
 ADMIN_PIN=$PIN
