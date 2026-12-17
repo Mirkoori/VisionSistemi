@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHubServer } from '../server.js';
+import { totpAt, b32enc } from '../auth.js';
+
+async function setup(opts = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hub-auth-'));
+  const hub = createHubServer({ port: 0, host: '127.0.0.1', dataDir, adminPin: 'segreto', ...opts });
+  const base = `http://127.0.0.1:${await hub.listen()}`;
+  const post = (p, body, headers = {}) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const cookieOf = (r) => (r.headers.get('set-cookie') || '').split(';')[0];
+  const step = () => Math.floor(Date.now() / 30000);
+  // crea un account e completa il primo accesso (con attivazione della verifica in due passaggi)
+  async function onboard(user, password, pinHeaders = {}) {
+    const c = await post('/api/auth/accounts', { user, name: user, password }, pinHeaders);
+    assert.equal(c.status, 201);
+    return null;
+  }
+  async function signIn(user, password, code) {
+    const l = await (await post('/api/auth/login', { user, password })).json();
+    const t = await post('/api/auth/totp', { pending: l.pending, code: code ?? totpAt(l.secret, step()) });
+    return { l, t, cookie: cookieOf(t), j: await t.json().catch(() => ({})) };
+  }
+  return { hub, base, dataDir, post, cookieOf, step, onboard, signIn, close: async () => { await hub.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+}
+const PW = 'una password lunga 1';
+
+test('il generatore di codici segue lo standard (valori di prova RFC 6238)', () => {
+  const s = b32enc(Buffer.from('12345678901234567890'));
+  assert.equal(totpAt(s, Math.floor(59 / 30)), '287082');
+  assert.equal(totpAt(s, Math.floor(1111111109 / 30)), '081804');
+  assert.equal(totpAt(s, Math.floor(2000000000 / 30)), '279037');
+});
+
+test('prima degli account vale il PIN; dopo, il PIN non apre più nulla', async () => {
+  const s = await setup();
+  assert.deepEqual(await (await fetch(s.base + '/api/auth/me')).json(), { accounts: false, user: null });
+  assert.equal((await fetch(s.base + '/api/events', { headers: { 'x-admin-pin': 'segreto' } })).status, 200);
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const r = await fetch(s.base + '/api/events', { headers: { 'x-admin-pin': 'segreto' } });
+  assert.equal(r.status, 401); assert.equal((await r.json()).needLogin, true);
+  await s.close();
+});
+
+test('password corta o utente non valido sono rifiutati', async () => {
+  const s = await setup();
+  const h = { 'x-admin-pin': 'segreto' };
+  assert.equal((await s.post('/api/auth/accounts', { user: 'mirko', password: 'corta' }, h)).status, 400);
+  assert.equal((await s.post('/api/auth/accounts', { user: 'a b', password: PW }, h)).status, 400);
+  assert.equal((await s.post('/api/auth/accounts', { user: 'mirko', password: PW }, { 'x-admin-pin': 'no' })).status, 401);
+  await s.close();
+});
+
+test('primo accesso: attiva la verifica, poi codici di recupero, sessione e uscita', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  assert.equal((await s.post('/api/auth/login', { user: 'mirko', password: 'sbagliata sbagliata' })).status, 401);
+  assert.equal((await s.post('/api/auth/login', { user: 'sconosciuto', password: PW })).status, 401);
+  const l = await (await s.post('/api/auth/login', { user: 'mirko', password: PW })).json();
+  assert.equal(l.step, 'setup'); assert.match(l.secret, /^[A-Z2-7]{32}$/); assert.match(l.uri, /^otpauth:\/\/totp\/Hub%20Vision:mirko\?secret=/);
+  // codice sbagliato: niente accesso e nessun cookie
+  const bad = await s.post('/api/auth/totp', { pending: l.pending, code: '000000' });
+  assert.equal(bad.status, 401); assert.equal(bad.headers.get('set-cookie'), null);
+  const ok = await s.post('/api/auth/totp', { pending: l.pending, code: totpAt(l.secret, s.step()) });
+  assert.equal(ok.status, 200);
+  const sc = ok.headers.get('set-cookie'); assert.match(sc, /^hub_session=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Strict/); assert.doesNotMatch(sc, /Secure/);
+  const j = await ok.json(); assert.equal(j.recovery.length, 10); assert.match(j.recovery[0], /^[a-z2-7]{5}-[a-z2-7]{5}$/);
+  const cookie = s.cookieOf(ok);
+  assert.equal((await fetch(s.base + '/api/events', { headers: { cookie } })).status, 200);
+  assert.equal((await (await fetch(s.base + '/api/auth/me', { headers: { cookie } })).json()).user.user, 'mirko');
+  // senza l'intestazione di difesa, una richiesta che modifica è rifiutata anche con il cookie giusto
+  const body = JSON.stringify({ name: 'Congresso', date: '2030-01-01', venue: 'X' });
+  assert.equal((await fetch(s.base + '/api/events', { method: 'POST', headers: { cookie }, body })).status, 403);
+  assert.equal((await fetch(s.base + '/api/events', { method: 'POST', headers: { cookie, 'x-admin-pin': '1' }, body })).status, 201);
+  // uscita: il cookie smette di valere
+  await s.post('/api/auth/logout', {}, { cookie, 'x-admin-pin': '1' });
+  assert.equal((await fetch(s.base + '/api/events', { headers: { cookie } })).status, 401);
+  // file riservati e registro senza segreti
+  assert.equal(fs.statSync(path.join(s.dataDir, 'accounts.json')).mode & 0o077, 0);
+  const log = fs.readFileSync(path.join(s.dataDir, 'access.log'), 'utf8');
+  assert.match(log, /accesso riuscito utente=mirko/); assert.ok(!log.includes(PW) && !log.includes(l.secret) && !log.includes(j.recovery[0]));
+  await s.close();
+});
+
+test('dal secondo accesso serve il codice; lo stesso codice non vale due volte; il recupero vale una volta', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const first = await s.signIn('mirko', PW); const rec = first.j.recovery;
+  const secret = (await (async () => { const l = await (await s.post('/api/auth/login', { user: 'mirko', password: PW })).json(); return l; })());
+  assert.equal(secret.step, 'totp'); assert.equal(secret.secret, undefined);
+  // il codice già usato nel primo accesso non è accettato di nuovo
+  const sec = JSON.parse(fs.readFileSync(path.join(s.dataDir, 'accounts.json'), 'utf8'))[0].totp.secret;
+  const replay = await s.post('/api/auth/totp', { pending: secret.pending, code: totpAt(sec, s.step()) });
+  assert.equal(replay.status, 401);
+  // il codice del passo successivo sì
+  const l2 = await (await s.post('/api/auth/login', { user: 'mirko', password: PW })).json();
+  const next = await s.post('/api/auth/totp', { pending: l2.pending, code: totpAt(sec, s.step() + 1) });
+  assert.equal(next.status, 200);
+  // codice di recupero: una volta sola
+  const l3 = await (await s.post('/api/auth/login', { user: 'mirko', password: PW })).json();
+  const r1 = await s.post('/api/auth/totp', { pending: l3.pending, code: rec[0] });
+  assert.equal(r1.status, 200); assert.equal((await r1.json()).recoveryLeft, 9);
+  const l4 = await (await s.post('/api/auth/login', { user: 'mirko', password: PW })).json();
+  assert.equal((await s.post('/api/auth/totp', { pending: l4.pending, code: rec[0] })).status, 401);
+  await s.close();
+});
+
+test('dopo troppi errori l\'account si ferma per un po\', anche se non esiste', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  let last;
+  for (let i = 0; i < 6; i++) last = await s.post('/api/auth/login', { user: 'mirko', password: 'sbagliata sbagliata' });
+  assert.equal(last.status, 401);
+  const blocked = await s.post('/api/auth/login', { user: 'mirko', password: PW }); // anche con la password giusta
+  assert.equal(blocked.status, 429); assert.match((await blocked.json()).error, /15 minuti|14 minuti/);
+  for (let i = 0; i < 6; i++) await s.post('/api/auth/login', { user: 'fantasma', password: 'x' });
+  assert.equal((await s.post('/api/auth/login', { user: 'fantasma', password: 'x' })).status, 429);
+  await s.close();
+});
+
+test('due account: l\'altro azzera la verifica, nessuno elimina se stesso o l\'ultimo', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const a = await s.signIn('mirko', PW);
+  const H = { cookie: a.cookie, 'x-admin-pin': '1' };
+  assert.equal((await s.post('/api/auth/accounts', { user: 'socio', name: 'Socio', password: 'altra password 22' }, H)).status, 201);
+  const list = await (await fetch(s.base + '/api/auth/accounts', { headers: H })).json();
+  const me = list.me, soc = list.accounts.find((x) => x.user === 'socio').id;
+  assert.equal(list.accounts.find((x) => x.user === 'mirko').twoFactor, true);
+  assert.equal((await s.post(`/api/auth/accounts/${me}/reset2fa`, {}, H)).status, 400); // non per se stessi
+  const b = await s.signIn('socio', 'altra password 22'); assert.equal(b.t.status, 200);
+  assert.equal((await s.post(`/api/auth/accounts/${soc}/reset2fa`, {}, H)).status, 200);
+  assert.equal((await fetch(s.base + '/api/events', { headers: { cookie: b.cookie } })).status, 401); // sessione del socio chiusa
+  assert.equal((await (await s.post('/api/auth/login', { user: 'socio', password: 'altra password 22' })).json()).step, 'setup'); // rifà l'attivazione
+  assert.equal((await fetch(`${s.base}/api/auth/accounts/${me}`, { method: 'DELETE', headers: H })).status, 400);
+  assert.equal((await fetch(`${s.base}/api/auth/accounts/${soc}`, { method: 'DELETE', headers: H })).status, 200);
+  await s.close();
+});
+
+test('cambio password: serve quella attuale e chiude le sessioni', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const a = await s.signIn('mirko', PW); const H = { cookie: a.cookie, 'x-admin-pin': '1' };
+  assert.equal((await s.post('/api/auth/password', { old: 'no no no no no', password: 'nuova password lunga' }, H)).status, 400);
+  assert.equal((await s.post('/api/auth/password', { old: PW, password: 'corta' }, H)).status, 400);
+  assert.equal((await s.post('/api/auth/password', { old: PW, password: 'nuova password lunga' }, H)).status, 200);
+  assert.equal((await fetch(s.base + '/api/events', { headers: { cookie: a.cookie } })).status, 401);
+  assert.equal((await s.post('/api/auth/login', { user: 'mirko', password: PW })).status, 401);
+  assert.equal((await s.post('/api/auth/login', { user: 'mirko', password: 'nuova password lunga' })).status, 200);
+  await s.close();
+});
+
+test('dietro HTTPS (proxy fidato) il cookie è anche "Secure"; gli account sopravvivono al riavvio', async () => {
+  const s = await setup({ trustProxy: true });
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const l = await (await s.post('/api/auth/login', { user: 'mirko', password: PW })).json();
+  const ok = await s.post('/api/auth/totp', { pending: l.pending, code: totpAt(l.secret, s.step()) }, { 'x-forwarded-proto': 'https' });
+  assert.match(ok.headers.get('set-cookie'), /; Secure/);
+  const cookie = s.cookieOf(ok);
+  await s.hub.close();
+  const hub2 = createHubServer({ port: 0, host: '127.0.0.1', dataDir: s.dataDir, adminPin: 'segreto' });
+  const base2 = `http://127.0.0.1:${await hub2.listen()}`;
+  assert.equal((await fetch(base2 + '/api/events', { headers: { cookie } })).status, 200); // sessione ritrovata
+  await hub2.close(); fs.rmSync(s.dataDir, { recursive: true, force: true });
+});

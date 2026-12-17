@@ -18,7 +18,8 @@ for (const f of ['index.html', 'e.html']) {
 // anche gli import tra i moduli portano la versione (altrimenti util.js o slide.js possono restare vecchi nella cache)
 for (const f of fs.readdirSync(path.join(out, 'js'))) {
   const p = path.join(out, 'js', f);
-  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/from '(\.\/[^']+\.js)'/g, `from '$1?v=${v}'`));
+  if (fs.statSync(p).isDirectory()) continue; // librerie di terzi (js/vendor): si lasciano com'è
+  fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/from '(\.\/[^']+\.js)'/g, `from '$1?v=${v}'`).replace(/import\('(\.\/[^']+\.js)'\)/g, `import('$1?v=${v}')`));
 }
 // pagina iniziale del sito (cartella principale): è l'app stessa, senza passaggi intermedi
 const home = fs.readFileSync(path.join(out, 'index.html'), 'utf8').replace('<head>', '<head>\n<base href="docs/">');

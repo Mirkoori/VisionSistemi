@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { createAuth } from './auth.js';
 import { fileURLToPath } from 'node:url';
 import busboy from 'busboy';
 import ICAL from 'ical.js';
@@ -81,6 +82,8 @@ export function createHubServer({
     if (cfg.pinHash) { const [, salt, h] = cfg.pinHash.split('$'); const x = crypto.scryptSync(pin, salt, 32); return x.length === Buffer.from(h, 'hex').length && crypto.timingSafeEqual(x, Buffer.from(h, 'hex')); }
     return !!adminPin && safeEqual(pin, adminPin);
   }
+
+  const auth = createAuth({ dataDir });
 
   // ---- archivio su file (scrittura atomica) ----
   let events = {};
@@ -425,15 +428,91 @@ export function createHubServer({
     return { connected: true, events: cache.events || [], overlaps: overlaps(cache.events || []), syncedAt: cache.syncedAt || '', error: cache.error || '' };
   }
 
+  // ---- accessi dello staff ----
+  const isSecure = (req) => !!req.socket.encrypted || (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+  const cookieOf = (req, tok, maxAge) => `${auth.cookieName}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isSecure(req) ? '; Secure' : ''}`;
+  async function authApi(req, res, url, ip, adminGate) {
+    const sub = url.pathname.slice('/api/auth/'.length).replace(/\/$/, '');
+    const post = req.method === 'POST';
+    if (sub === 'me' && req.method === 'GET') {
+      const a = auth.fromReq(req);
+      return send(res, 200, { accounts: auth.hasAccounts(), user: a ? { user: a.user, name: a.name } : null });
+    }
+    if (sub === 'login' && post) {
+      if (blocked(ip)) return err(res, 429, 'Troppi tentativi. Riprova tra qualche minuto.');
+      const b = await readJson(req); const r = auth.login(b.user, b.password);
+      if (r.error === 'locked') { auth.log(`${ip} accesso bloccato (troppi tentativi) utente=${clip(b.user, 32)}`); return send(res, 429, { error: `Troppi tentativi. Riprova tra ${r.wait} minuti.` }); }
+      if (r.error) { noteFail(ip); auth.log(`${ip} password errata utente=${clip(b.user, 32)}`); return err(res, 401, 'Nome utente o password non corretti.'); }
+      return send(res, 200, r);
+    }
+    if (sub === 'totp' && post) {
+      if (blocked(ip)) return err(res, 429, 'Troppi tentativi. Riprova tra qualche minuto.');
+      const b = await readJson(req); const r = auth.verify(String(b.pending || ''), b.code);
+      if (r.error === 'expired') return send(res, 401, { error: 'Accesso scaduto: ricomincia.', restart: true });
+      if (r.error === 'locked') return send(res, 429, { error: `Troppi tentativi. Riprova tra ${r.wait} minuti.` });
+      if (r.error) { noteFail(ip); auth.log(`${ip} codice errato utente=${r.user}`); return err(res, 401, 'Codice non corretto.'); }
+      auth.log(`${ip} accesso riuscito utente=${r.account.user}${r.usedRecovery ? ' (codice di recupero)' : ''}${r.recovery ? ' (verifica in due passaggi attivata)' : ''}`);
+      return send(res, 200, { user: { user: r.account.user, name: r.account.name }, recovery: r.recovery, recoveryLeft: r.account.recoveryLeft, usedRecovery: r.usedRecovery },
+        { 'set-cookie': cookieOf(req, r.token, 7 * 86400) });
+    }
+    if (sub === 'logout' && post) {
+      const a = auth.fromReq(req); auth.logout(req); if (a) auth.log(`${ip} uscita utente=${a.user}`);
+      return send(res, 200, { ok: true }, { 'set-cookie': cookieOf(req, '', 0) });
+    }
+    // da qui in poi serve essere dentro (la prima volta, senza account, vale il PIN di amministrazione)
+    if (!adminGate()) return;
+    const who = req.staff ? req.staff.user : 'PIN';
+    if (sub === 'accounts' && req.method === 'GET') return send(res, 200, { accounts: auth.list(), me: req.staff ? req.staff.id : null });
+    if (sub === 'accounts' && post) {
+      const b = await readJson(req); const r = auth.create(b);
+      if (r.error) return err(res, 400, r.error);
+      auth.log(`${ip} account creato utente=${r.account.user} da=${who}`);
+      return send(res, 201, { account: r.account });
+    }
+    if (sub === 'password' && post) {
+      if (!req.staff) return err(res, 400, 'Entra con il tuo account per cambiare la password.');
+      const b = await readJson(req); const r = auth.changeOwn(req.staff, b.old, b.password);
+      if (r.error) { noteFail(ip); return err(res, 400, r.error); }
+      auth.log(`${ip} password cambiata utente=${req.staff.user}`);
+      return send(res, 200, { ok: true, again: true }, { 'set-cookie': cookieOf(req, '', 0) });
+    }
+    const m = /^accounts\/([a-f0-9]{12})(?:\/(reset2fa|password))?$/.exec(sub);
+    if (m) {
+      if (!req.staff) return err(res, 400, 'Serve un account.');
+      if (m[2] === 'reset2fa' && post) {
+        if (m[1] === req.staff.id) return err(res, 400, 'Per te stesso cambia il telefono con un codice di recupero, oppure chiedi all\'altro account.');
+        const r = auth.reset2fa(m[1]); if (r.error) return err(res, 404, r.error);
+        auth.log(`${ip} verifica in due passaggi azzerata utente=${r.user} da=${who}`); return send(res, 200, { ok: true });
+      }
+      if (m[2] === 'password' && post) {
+        if (m[1] === req.staff.id) return err(res, 400, 'La tua password si cambia dal tuo account.');
+        const b = await readJson(req); const r = auth.setPassword(m[1], b.password); if (r.error) return err(res, 400, r.error);
+        auth.log(`${ip} password reimpostata utente=${m[1]} da=${who}`); return send(res, 200, { ok: true });
+      }
+      if (!m[2] && req.method === 'DELETE') {
+        const r = auth.remove(m[1], req.staff.id); if (r.error) return err(res, 400, r.error);
+        auth.log(`${ip} account eliminato utente=${r.user} da=${who}`); return send(res, 200, { ok: true });
+      }
+    }
+    return err(res, 404, 'Non trovato.');
+  }
+
   async function api(req, res, url) {
     const ip = ipOf(req);
     // area riservata a noi: elenco e creazione eventi, solo con il PIN di amministrazione
     const adminGate = () => {
-      if (!adminPin && !cfg.pinHash) { err(res, 503, 'Area riservata non attiva: manca ADMIN_PIN sul server.'); return false; }
       if (blocked(ip)) { err(res, 429, 'Troppi tentativi. Riprova tra qualche minuto.'); return false; }
+      if (auth.hasAccounts()) { // con gli account attivi vale solo l'accesso personale (cookie); il vecchio PIN non apre più nulla
+        const acc = auth.fromReq(req);
+        if (!acc) { send(res, 401, { error: 'Accedi per continuare.', needLogin: true }); return false; }
+        if (req.method !== 'GET' && req.method !== 'HEAD' && !('x-admin-pin' in req.headers)) { err(res, 403, 'Richiesta non valida.'); return false; } // difesa da richieste fatte da altri siti
+        req.staff = acc; return true;
+      }
+      if (!adminPin && !cfg.pinHash) { err(res, 503, 'Area riservata non attiva: manca ADMIN_PIN sul server.'); return false; }
       if (!pinOk(req.headers['x-admin-pin'])) { noteFail(ip); err(res, 401, 'PIN non corretto.'); return false; }
       return true;
     };
+    if (url.pathname.startsWith('/api/auth/')) return authApi(req, res, url, ip, adminGate);
     if (url.pathname === '/api/settings') { // impostazioni: solo per noi
       if (!adminGate()) return;
       if (req.method === 'PUT') {
@@ -454,7 +533,7 @@ export function createHubServer({
       } else if (req.method !== 'GET') return err(res, 405, 'Metodo non consentito.');
       let disk = null; try { const st = fs.statfsSync(dataDir); disk = { freeBytes: st.bavail * st.bsize, totalBytes: st.blocks * st.bsize }; } catch { /* non disponibile */ }
       const usedBytes = Object.values(events).reduce((n, e) => n + eventBytes(e), 0);
-      return send(res, 200, { limits: { ...lim }, pinFromHub: !!cfg.pinHash, disk, usedBytes, calendar: !!cfg.icalUrl });
+      return send(res, 200, { limits: { ...lim }, pinFromHub: !!cfg.pinHash, accounts: auth.hasAccounts(), disk, usedBytes, calendar: !!cfg.icalUrl });
     }
     if (url.pathname === '/api/calendar') { // calendario: copia di sola lettura di Google Calendar. L'indirizzo segreto resta qui.
       if (!adminGate()) return;

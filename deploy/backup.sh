@@ -3,6 +3,7 @@
 # Copia fuori server (consigliata): imposta OFFSITE in /opt/hub-evento/.env, es.
 #   OFFSITE=utente@altro-server:/percorso/backup     (rsync via SSH con chiave)
 set -euo pipefail
+umask 077   # le copie contengono gli account (password cifrate e chiavi della verifica): solo il proprietario le legge
 BASE=/opt/hub-evento; OUT=/opt/hub-backup; DAY=$(date +%F)
 mkdir -p "$OUT/$DAY"
 cp -a "$BASE/data/"*.json "$OUT/$DAY/" 2>/dev/null || true

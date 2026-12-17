@@ -2,6 +2,7 @@ import { createSlide } from './slide.js';
 import { createCalendario } from './calendario.js';
 import { createImpostazioni } from './impostazioni.js';
 import { createTecnici } from './tecnici.js';
+import { authState, authCall, loginScreen } from './accesso.js';
 import { $, esc, dayShort, dayLong, copyText, icons, API, eventUrl } from './util.js';
 
 /* Area riservata a noi: home a wallet con Eventi, Tools e altro. Si entra con il PIN di amministrazione. */
@@ -10,6 +11,7 @@ const AKEY = 'hub:admin';
 const getAdmin = () => { try { return sessionStorage.getItem(AKEY) || ''; } catch { return ''; } };
 const setAdmin = (v) => { try { v ? sessionStorage.setItem(AKEY, v) : sessionStorage.removeItem(AKEY); } catch {} };
 let events = [];
+let accountMode = false; // true quando il server ha gli account staff (VPS): si entra con nome utente, password e codice
 
 // Strumenti nostri: aggiungere qui una riga per ogni nuovo tool.
 const TOOLS = [
@@ -34,7 +36,7 @@ const TOOLS = [
 async function adminApi(method, body, sub = '') {
   const r = await fetch(API + '/events' + sub, { method, headers: { 'x-admin-pin': getAdmin(), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { setAdmin(''); throw Object.assign(new Error(j.error || 'PIN non corretto.'), { locked: true }); }
+  if (r.status === 401) { if (j.needLogin) accountMode = true; setAdmin(''); throw Object.assign(new Error(j.error || 'PIN non corretto.'), { locked: true }); }
   if (!r.ok) throw new Error(j.error || 'Errore.');
   return j;
 }
@@ -43,6 +45,10 @@ async function adminApi(method, body, sub = '') {
 const vlogo = () => '<a class="tag" href="https://www.visionsistemi.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;font-size:15px;letter-spacing:.1em">Vision Sistemi Srl</a>';
 const logoFallback = () => {};
 function lock(msg) {
+  if (accountMode) {
+    setAdmin('');
+    return loginScreen({ app, vlogo, msg, onDone: async () => { setAdmin('1'); try { events = (await adminApi('GET')).events; location.hash = ''; route(); } catch (x) { lock(x.message); } } });
+  }
   app.innerHTML = '<div class="hero plain">' + vlogo() + '<h1 class="big">Hub<br>Evento</h1>' +
     '<p class="sub">Area riservata</p></div><div class="list"><form class="card" id="lf" autocomplete="off"><label for="ap">PIN di amministrazione</label>' +
     '<input type="password" id="ap" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required><div class="btns"><button class="btn primary" type="submit">Entra</button></div>' +
@@ -68,7 +74,7 @@ function home() {
     '<a class="wcard c3" href="#slide"><div class="top"><span class="n">04</span><h2>Centro slide</h2>' + icons.arrow + '</div><p class="s">Master e slave · via server</p></a>' +
     '<a class="wcard c2" href="#tools"><div class="top"><span class="n">05</span><h2>Tools</h2>' + icons.arrow + '</div><p class="s">Timer · Rider · strumenti del service</p></a>' +
     '<a class="wcard c1 last" href="#impostazioni"><div class="top"><span class="n">06</span><h2>Impostazioni</h2>' + icons.arrow + '</div><p class="s">PIN · conservazione · spazio sul server</p></a></nav>';
-  $('#out').addEventListener('click', () => { setAdmin(''); lock(''); });
+  $('#out').addEventListener('click', async () => { if (accountMode) await authCall('POST', '/logout', {}, getAdmin() || '1').catch(() => {}); setAdmin(''); lock(''); });
 }
 
 // Contatti: due wallet, agenzie e tecnici
@@ -336,7 +342,7 @@ function toolPage(id) {
 }
 
 const tecnici = createTecnici({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m), buildMessage, waNumber, copyText });
-const impostazioni = createImpostazioni({ app, hero, getAdmin, onLocked: (m) => lock(m) });
+const impostazioni = createImpostazioni({ app, hero, getAdmin, onLocked: (m) => lock(m), onAccountsOn: (m) => { accountMode = true; lock(m); } });
 const calendario = createCalendario({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const slide = createSlide({ app, hero, getAdmin, getEvents: () => events, onLocked: (m) => lock(m) });
 const routes = { eventi, tools };
@@ -365,6 +371,9 @@ app.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); 
 window.addEventListener('hashchange', () => { if (getAdmin()) route(); });
 
 (async function start() {
+  const st = await authState();
+  accountMode = !!(st && st.accounts);
+  if (accountMode) { if (!st.user) return lock(''); setAdmin('1'); } // sessione ancora valida: si rientra senza richiedere nulla
   if (!getAdmin()) return lock('');
   try { events = (await adminApi('GET')).events; route(); } catch (x) { lock(x.message); }
 })();

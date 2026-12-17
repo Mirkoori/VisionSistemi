@@ -46,3 +46,12 @@ Per ogni evento il server crea `data/sftp/CODICE/` con le sottocartelle Presenta
 
 Come creare l'accesso SFTP riservato (da fare quando si installa, non prima): un utente `hubsftp` nel gruppo `hub`, bloccato nella cartella `data/sftp` (ChrootDirectory + ForceCommand internal-sftp in sshd_config), solo con chiave pubblica, senza shell.
 La cartella `data/sftp` non va nel backup: i file veri stanno già in `data/uploads`.
+
+## Accessi dello staff (account, password e verifica in due passaggi)
+
+- All'inizio si entra con `ADMIN_PIN`. In Impostazioni > Account staff si crea il primo account: **da quel momento il PIN non apre più nulla** e si entra solo con nome utente, password (almeno 12 caratteri) e codice dell'app.
+- Al primo accesso di ogni account si attiva la verifica (QR da leggere con Google Authenticator o simili) e vengono mostrati 10 codici di recupero, una volta sola.
+- Se uno perde il telefono e i codici, l'altro account usa "Azzera verifica" (e "Nuova password" se serve). Se si perdono tutti e due gli account, si ricomincia dal server: cancella `data/accounts.json` e `data/sessions.json` e riavvia, così torna valido il PIN.
+- Blocco: dopo 6 errori su un nome utente, 15 minuti di pausa; sessione chiusa dopo 12 ore senza usarla (7 giorni al massimo). Il cookie è `HttpOnly`, `SameSite=Strict` e `Secure` quando il sito è su HTTPS (serve `TRUST_PROXY=1` dietro Caddy).
+- `data/access.log` registra accessi, errori e modifiche agli account (mai password o codici). `data/accounts.json` e `data/sessions.json` hanno permessi 0600 e vanno trattati come segreti.
+- Le agenzie e i service con il link dell'evento non usano gli account: restano link segreto + PIN dell'evento.
