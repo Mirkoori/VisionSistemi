@@ -179,3 +179,47 @@ test('le app non gratuite si aprono solo con l\'accesso staff (controllo per ngi
   assert.equal((await fetch(s.base + '/tools/test-sync-video/', { headers: { cookie } })).status, 200);
   await s.close();
 });
+
+test('app caricate dallo staff: caricamento, categorie, livelli di accesso e zip sicuri', async () => {
+  const { zipSync, strToU8 } = await import('fflate');
+  const s = await setup();
+  const J = { 'content-type': 'application/json' };
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const { cookie } = await s.signIn('mirko', PW);
+  const H = { cookie, 'x-admin-pin': '1' };
+  const up = async (name, file, fname, extra = {}) => {
+    const fd = new FormData(); fd.append('name', name); fd.append('note', 'prova'); fd.append('category', extra.category || 'av'); fd.append('access', extra.access || 'staff');
+    if (file) fd.append('file', new Blob([file]), fname);
+    return fetch(s.base + '/api/apps/custom', { method: 'POST', headers: H, body: fd });
+  };
+  // senza accesso: chiuso
+  assert.equal((await fetch(s.base + '/api/apps/custom')).status, 401);
+  // pagina singola
+  let r = await up('Mio Synth', '<!doctype html><title>x</title>', 'a.html', { category: 'synth', access: 'staff' });
+  assert.equal(r.status, 201); const a = (await r.json()).app; assert.equal(a.id, 'mio-synth'); assert.equal(a.url, '/u/mio-synth/');
+  assert.equal((await fetch(s.base + a.url, { redirect: 'manual' })).status, 302); // staff: serve l'accesso
+  assert.equal((await fetch(s.base + a.url, { headers: { cookie } })).status, 200);
+  // zip con cartella unica e file non consentiti / percorsi pericolosi
+  const good = zipSync({ 'app/index.html': strToU8('<html>ok</html>'), 'app/s.js': strToU8('1') });
+  r = await up('Da Zip', good, 'a.zip', { access: 'public' }); assert.equal(r.status, 201);
+  assert.equal((await fetch(s.base + '/u/da-zip/')).status, 200); // gratuita: aperta
+  assert.equal((await fetch(s.base + '/u/da-zip/s.js')).status, 200);
+  assert.equal((await fetch(s.base + '/u/da-zip/..%2f..%2fconfig.json')).status >= 400, true);
+  r = await up('Cattiva', zipSync({ 'index.html': strToU8('x'), 'run.php': strToU8('x') }), 'b.zip'); assert.equal(r.status, 415);
+  r = await up('Cattiva2', zipSync({ 'index.html': strToU8('x'), '../fuori.html': strToU8('x') }), 'c.zip'); assert.equal(r.status, 415);
+  r = await up('Senza index', zipSync({ 'pagina.html': strToU8('x') }), 'd.zip'); assert.equal(r.status, 415);
+  r = await up('Tipo errato', 'x', 'e.exe'); assert.equal(r.status, 415);
+  r = await up('', '<p>', 'f.html'); assert.equal(r.status, 400);
+  r = await up('Mio Synth', '<p>', 'g.html'); assert.equal(r.status, 201); assert.equal((await r.json()).app.id, 'mio-synth-2'); // nome già usato
+  // catalogo: lo staff le vede tutte con categoria, il pubblico solo le gratuite
+  const cat = await (await fetch(s.base + '/api/apps', { headers: { cookie } })).json();
+  assert.equal(cat.apps.find((x) => x.id === 'mio-synth').category, 'synth');
+  const pub = await (await fetch(s.base + '/api/apps')).json();
+  assert.ok(pub.apps.some((x) => x.id === 'da-zip') && !pub.apps.some((x) => x.id === 'mio-synth'));
+  // cambio livello ed eliminazione
+  r = await fetch(s.base + '/api/apps/custom/da-zip', { method: 'PATCH', headers: { ...J, ...H }, body: JSON.stringify({ access: 'staff', category: 'tools' }) }); assert.equal(r.status, 200);
+  assert.equal((await fetch(s.base + '/u/da-zip/', { redirect: 'manual' })).status, 302);
+  r = await fetch(s.base + '/api/apps/custom/da-zip', { method: 'DELETE', headers: H }); assert.equal(r.status, 200);
+  assert.equal((await fetch(s.base + '/u/da-zip/', { headers: { cookie } })).status, 404);
+  await s.close();
+});

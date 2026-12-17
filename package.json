@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "busboy": "^1.6.0",
+    "fflate": "^0.8.4",
     "ical.js": "^2.2.1"
   },
   "devDependencies": {

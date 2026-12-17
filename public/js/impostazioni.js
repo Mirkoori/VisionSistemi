@@ -82,13 +82,69 @@ export function createImpostazioni({ app, hero, getAdmin, onLocked, onAccountsOn
     if (sub === 'sicurezza') return sicurezza(s);
     if (sub === 'materiali') return materiali(s, L);
     if (sub === 'server') return server(s, B);
+    if (sub === 'app') return appsPage();
     const free = s.disk ? Math.round((s.disk.freeBytes / s.disk.totalBytes) * 100) : null;
     const bk = !B.found ? 'copie non ancora attive' : !B.last ? 'nessuna copia ancora' : B.ok ? 'ultima copia ' + (B.ageHours < 24 ? 'di oggi' : 'di ieri') : 'copia vecchia: controlla';
     app.innerHTML = head('Account, materiali e server') + '<nav class="stack">' +
       wallet('c5', '01', 'Account e sicurezza', s.accounts ? 'Account personali · verifica in due passaggi · accessi' : 'Ora si entra con il PIN: crea gli account', '#impostazioni/sicurezza') +
       wallet('c1', '02', 'Eventi e materiali', 'Conservazione ' + L.retentionDays + ' giorni · limiti dei file', '#impostazioni/materiali') +
       wallet('c3', '03', 'Server e backup', (free !== null ? free + '% di spazio libero · ' : '') + bk, '#impostazioni/server') +
-      wallet('c2', '04', 'Calendario', s.calendar ? 'Collegato a Google Calendar' : 'Non ancora collegato', '#calendario', true) + '</nav>';
+      wallet('c4', '04', 'App', 'Carica nuove app · scegli categoria e chi può usarle', '#impostazioni/app') +
+      wallet('c2', '05', 'Calendario', s.calendar ? 'Collegato a Google Calendar' : 'Non ancora collegato', '#calendario', true) + '</nav>';
+  }
+
+
+  // App caricate dallo staff: una pagina .html o una cartella .zip con index.html. Finiscono nella categoria scelta della pagina Applicazioni.
+  const CATS = [['tools', 'Tools'], ['synth', 'Synthesizer'], ['av', 'Audio/Video']];
+  const LEVELS = [['public', 'Gratis · la vede chiunque'], ['servizio', 'A richiesta · la attivi evento per evento'], ['staff', 'Solo staff']];
+  const opts = (list, cur) => list.map(([v, l]) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+  async function appCall(method, sub, body) {
+    const r = await fetch(API + '/apps/custom' + sub, { method, headers: { 'x-admin-pin': getAdmin() || '1', ...(body && !(body instanceof FormData) ? { 'content-type': 'application/json' } : {}) }, body: body ? (body instanceof FormData ? body : JSON.stringify(body)) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { onLocked(j.error || 'Accedi di nuovo.'); throw Object.assign(new Error('401'), { locked: true }); }
+    if (!r.ok) throw new Error(j.error || 'Errore.');
+    return j;
+  }
+  async function appsPage() {
+    app.innerHTML = head('Carica una nuova app e scegli dove va', 'App', 'impostazioni') + '<div class="list">' +
+      '<div class="card"><h3>Carica una nuova app</h3>' +
+      '<p class="msg" ' + muted + '>Una pagina <b>.html</b> oppure una cartella compressa <b>.zip</b> che contiene <b>index.html</b>. Solo contenuti web (pagine, immagini, audio, video).</p>' +
+      '<label for="an">Nome</label><input id="an" type="text" maxlength="60" autocomplete="off">' +
+      '<label for="ad">Descrizione (una riga)</label><input id="ad" type="text" maxlength="160" autocomplete="off">' +
+      '<label for="ac">Categoria</label><select id="ac">' + opts(CATS, 'tools') + '</select>' +
+      '<label for="al">Chi può usarla</label><select id="al">' + opts(LEVELS, 'staff') + '</select>' +
+      '<label for="af">File</label><input id="af" type="file" accept=".html,.htm,.zip">' +
+      '<div class="btns" style="margin-top:10px"><button class="btn primary" type="button" id="aup">Carica</button></div><p class="msg" id="aumsg" role="status"></p></div>' +
+      '<div class="card" id="alist"><h3>App caricate</h3><p class="empty">Carico…</p></div></div>';
+    const say = (t, cls) => { const m = $('#aumsg'); m.className = 'msg ' + (cls || 'err'); m.textContent = t; };
+    $('#aup').addEventListener('click', async () => {
+      const f = $('#af').files[0];
+      if (!$('#an').value.trim()) return say('Scrivi il nome dell\'app.');
+      if (!f) return say('Scegli il file da caricare.');
+      const fd = new FormData(); fd.append('name', $('#an').value); fd.append('note', $('#ad').value); fd.append('category', $('#ac').value); fd.append('access', $('#al').value); fd.append('file', f);
+      $('#aup').disabled = true; say('Carico…', '');
+      try { const j = await appCall('POST', '', fd); say('Caricata: ' + j.app.name + '. La trovi in Applicazioni.', 'ok'); $('#an').value = ''; $('#ad').value = ''; $('#af').value = ''; await list(); }
+      catch (x) { if (!x.locked) say(x.message); } finally { $('#aup').disabled = false; }
+    });
+    async function list() {
+      const box = $('#alist'); let j;
+      try { j = await appCall('GET', ''); } catch (x) { if (!x.locked) box.innerHTML = '<h3>App caricate</h3><p class="msg err">' + esc(x.message) + '</p>'; return; }
+      const sz = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+      box.innerHTML = '<h3>App caricate</h3>' + (j.apps.length ? j.apps.map((a) =>
+        '<div class="row" style="align-items:flex-start;flex-wrap:wrap"><div class="t"><b>' + esc(a.name) + '</b><small>' + esc(a.note || '') + ' · ' + sz(a.size) + '</small>' +
+        '<select data-cat="' + esc(a.id) + '" style="margin-top:6px">' + opts(CATS, a.category) + '</select><select data-lv="' + esc(a.id) + '" style="margin-top:6px">' + opts(LEVELS, a.access) + '</select></div>' +
+        '<div class="btns"><a class="btn small" href="' + esc(a.url) + '" target="_blank" rel="noopener">Apri</a><button class="btn small danger" type="button" data-del="' + esc(a.id) + '">Elimina</button></div></div>').join('')
+        : '<p class="empty">Nessuna app caricata.</p>') + '<p class="msg" id="almsg" role="status"></p>';
+      const m = (t, cls) => { const e = $('#almsg'); if (e) { e.className = 'msg ' + (cls || 'err'); e.textContent = t; } };
+      box.querySelectorAll('[data-cat],[data-lv]').forEach((el) => el.addEventListener('change', async () => {
+        const id = el.dataset.cat || el.dataset.lv; try { await appCall('PATCH', '/' + id, el.dataset.cat ? { category: el.value } : { access: el.value }); m('Salvato.', 'ok'); } catch (x) { if (!x.locked) m(x.message); }
+      }));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+        if (!b.dataset.arm) { b.dataset.arm = '1'; b.textContent = 'Sicuro?'; setTimeout(() => { delete b.dataset.arm; b.textContent = 'Elimina'; }, 3500); return; }
+        try { await appCall('DELETE', '/' + b.dataset.del); await list(); } catch (x) { if (!x.locked) m(x.message); }
+      }));
+    }
+    list();
   }
 
   function sicurezza(s) {

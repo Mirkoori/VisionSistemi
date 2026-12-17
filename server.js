@@ -9,9 +9,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { createAuth } from './auth.js';
-import { appsFor, eventApps, SERVICE_IDS } from './apps.js';
+import { appsFor, eventApps, SERVICE_IDS, APPS, CATEGORIES } from './apps.js';
 import { fileURLToPath } from 'node:url';
 import busboy from 'busboy';
+import { unzipSync } from 'fflate';
 import ICAL from 'ical.js';
 import { parseIcs, overlaps } from './calendar.js';
 
@@ -22,7 +23,12 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png',
   '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+  '.htm': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.map': 'application/json',
 };
+// file consentiti dentro un'app caricata (solo contenuti web: niente programmi eseguibili del server)
+const APP_EXT = new Set(['html', 'htm', 'js', 'mjs', 'css', 'json', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'woff', 'woff2', 'ttf', 'otf', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'wasm', 'txt', 'md', 'xml', 'map', 'webmanifest']);
 const ALLOWED_EXT = new Set([
   'pptx', 'ppt', 'pps', 'ppsx', 'key', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv',
   'mp4', 'mov', 'm4v', 'avi', 'mkv', 'wmv', 'webm', 'mp3', 'wav', 'm4a', 'aac', 'aif', 'aiff', 'flac',
@@ -68,8 +74,16 @@ export function createHubServer({
   const uploadsDir = path.join(dataDir, 'uploads');
   const dataFile = path.join(dataDir, 'events.json');
   const sftpDir = path.join(dataDir, 'sftp'); // cartelle leggibili per evento (accesso SFTP): file con il loro nome vero
+  const appsDir = path.join(dataDir, 'apps'); // app caricate dallo staff da Impostazioni: una cartella per app
+  const appsFile = path.join(dataDir, 'apps.json');
   fs.mkdirSync(uploadsDir, { recursive: true });
   fs.mkdirSync(sftpDir, { recursive: true });
+  fs.mkdirSync(appsDir, { recursive: true });
+  let custom = [];
+  try { custom = JSON.parse(fs.readFileSync(appsFile, 'utf8')); if (!Array.isArray(custom)) custom = []; } catch { custom = []; }
+  const saveCustom = () => { const t = appsFile + '.tmp'; fs.writeFileSync(t, JSON.stringify(custom), { mode: 0o600 }); fs.renameSync(t, appsFile); };
+  const customList = () => custom.map((a) => ({ id: a.id, name: a.name, note: a.note, url: '/u/' + a.id + '/', access: a.access, category: a.category, custom: true, size: a.size, at: a.at }));
+  const serviceIds = () => [...SERVICE_IDS, ...custom.filter((a) => a.access === 'servizio').map((a) => a.id)];
 
   // ---- impostazioni modificabili dall'hub (config.json); .env resta il valore di partenza ----
   const cfgFile = path.join(dataDir, 'config.json');
@@ -146,7 +160,7 @@ export function createHubServer({
   function publicEvent(ev, role) {
     const pf = ev.files.find((f) => f.kind === 'programma');
     const base = { code: ev.code, role, name: ev.name, date: ev.date, venue: ev.venue, program: ev.program, info: { ...INFO_DEFAULT, ...ev.info }, timerUrl: ev.timerUrl,
-      programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null, apps: eventApps(ev.services) };
+      programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null, apps: eventApps(ev.services, customList()) };
     if (EDIT_ROLES.has(role)) {
       base.files = ev.files.map(({ id, kind, label, name, size, at }) => ({ id, kind, label, name, size, at }));
       base.usedBytes = eventBytes(ev); base.quotaBytes = lim.eventQuotaMb * 1048576; base.maxFileBytes = lim.maxFileMb * 1048576;
@@ -540,7 +554,32 @@ export function createHubServer({
       let staff = false;
       if (auth.hasAccounts()) staff = !!auth.fromReq(req);
       else if (req.headers['x-admin-pin'] && (adminPin || cfg.pinHash) && !blocked(ip)) { staff = pinOk(req.headers['x-admin-pin']); if (!staff) noteFail(ip); }
-      return send(res, 200, { apps: appsFor(staff), staff });
+      return send(res, 200, { apps: appsFor(staff, customList()), staff });
+    }
+    if (url.pathname === '/api/apps/custom' || url.pathname.startsWith('/api/apps/custom/')) { // app caricate dallo staff: solo per noi
+      if (!adminGate()) return;
+      const id = url.pathname.slice('/api/apps/custom/'.length).replace(/\/$/, '');
+      if (url.pathname === '/api/apps/custom' || !id) {
+        if (req.method === 'GET') return send(res, 200, { apps: customList() });
+        if (req.method === 'POST') return handleAppUpload(req, res);
+        return err(res, 405, 'Metodo non consentito.');
+      }
+      const a = /^[a-z0-9-]{1,40}$/.test(id) && custom.find((x) => x.id === id);
+      if (!a) return err(res, 404, 'App non trovata.');
+      if (req.method === 'PATCH') {
+        const b = await readJson(req);
+        if ('name' in b) { const n = clip(String(b.name || '').trim(), 60); if (!n) return err(res, 400, 'Il nome non può essere vuoto.'); a.name = n; }
+        if ('note' in b) a.note = clip(String(b.note || '').trim(), 160);
+        if ('category' in b) { if (!CATEGORIES.some((c) => c.id === b.category)) return err(res, 400, 'Categoria non valida.'); a.category = b.category; }
+        if ('access' in b) { if (!ACCESS_IDS.includes(b.access)) return err(res, 400, 'Livello non valido.'); a.access = b.access; }
+        saveCustom(); return send(res, 200, { app: customList().find((x) => x.id === id) });
+      }
+      if (req.method === 'DELETE') {
+        custom = custom.filter((x) => x.id !== id); saveCustom();
+        fs.rmSync(path.join(appsDir, id), { recursive: true, force: true });
+        return send(res, 200, { ok: true });
+      }
+      return err(res, 405, 'Metodo non consentito.');
     }
     if (url.pathname === '/api/settings') { // impostazioni: solo per noi
       if (!adminGate()) return;
@@ -590,7 +629,7 @@ export function createHubServer({
       const target = events[ce[1]]; if (!target) return err(res, 404, 'Evento non trovato.');
       const b = await readJson(req);
       if ('contacts' in b) target.contacts = cleanContacts(b.contacts);
-      if ('services' in b) target.services = [...new Set((Array.isArray(b.services) ? b.services : []).filter((id) => SERVICE_IDS.includes(id)))];
+      if ('services' in b) target.services = [...new Set((Array.isArray(b.services) ? b.services : []).filter((id) => serviceIds().includes(id)))];
       saveNow();
       return send(res, 200, { contacts: target.contacts || [], services: target.services || [] });
     }
@@ -777,8 +816,95 @@ export function createHubServer({
     return err(res, 404, 'Non trovato.');
   }
 
+
+  // ---- app caricate dallo staff (Impostazioni → App): una pagina .html oppure una cartella .zip con index.html ----
+  const APP_MAX_MB = 200, APP_FILES_MAX = 1000, APP_TOTAL_MAX = 400 * 1048576;
+  const ACCESS_IDS = ['public', 'servizio', 'staff'];
+  const slugOf = (n) => String(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'app';
+  function appFilesFrom(fname, buf) {
+    const ext = path.extname(fname).slice(1).toLowerCase();
+    if (ext === 'html' || ext === 'htm') return { files: { 'index.html': buf } };
+    if (ext !== 'zip') return { error: 'Carica un file .html oppure una cartella compressa .zip.' };
+    let raw;
+    try { raw = unzipSync(new Uint8Array(buf), { filter: (f) => f.originalSize <= 150 * 1048576 }); } catch { return { error: 'Il file zip non è valido o ha file troppo grandi.' }; }
+    const files = {}; let total = 0, n = 0;
+    for (const [name0, data] of Object.entries(raw)) {
+      const name = name0.replace(/\\/g, '/').replace(/^\.\//, '');
+      if (name.endsWith('/') || name.startsWith('__MACOSX/') || path.basename(name) === '.DS_Store') continue;
+      if (name.startsWith('/') || name.includes('\0') || name.split('/').some((x) => x === '..' || x === '')) return { error: 'Percorso non valido nello zip: ' + clip(name, 80) };
+      const e = path.extname(name).slice(1).toLowerCase();
+      if (!APP_EXT.has(e)) return { error: 'Tipo di file non consentito nello zip: ' + clip(name, 80) };
+      total += data.length; n++;
+      if (n > APP_FILES_MAX || total > APP_TOTAL_MAX) return { error: 'Lo zip contiene troppi file o è troppo grande.' };
+      files[name] = Buffer.from(data);
+    }
+    const names = Object.keys(files);
+    if (!names.length) return { error: 'Lo zip è vuoto.' };
+    if (!files['index.html']) { // cartella unica che contiene tutto: la tolgo
+      const tops = new Set(names.map((x) => x.split('/')[0]));
+      if (tops.size === 1) { const t = [...tops][0] + '/'; if (files[t + 'index.html']) { const f2 = {}; for (const k of names) f2[k.slice(t.length)] = files[k]; return { files: f2 }; } }
+      return { error: 'Nello zip manca il file index.html (la pagina da cui parte l\'app).' };
+    }
+    return { files };
+  }
+  function handleAppUpload(req, res) {
+    let bb;
+    try { bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: APP_MAX_MB * 1048576, fields: 8, fieldSize: 1000 } }); }
+    catch { return err(res, 400, 'Richiesta non valida.'); }
+    const fields = {}, chunks = []; let fname = '', size = 0, tooBig = false, done = false;
+    const fail = (c, m) => { if (done) return; done = true; err(res, c, m); };
+    bb.on('field', (k, v) => { fields[k] = v; });
+    bb.on('file', (_n, stream, info) => {
+      fname = clip(path.basename(String(info.filename || '').replace(/\\/g, '/')), 200);
+      stream.on('data', (c) => { size += c.length; if (!tooBig) chunks.push(c); });
+      stream.on('limit', () => { tooBig = true; chunks.length = 0; });
+    });
+    bb.on('error', () => fail(400, 'Caricamento interrotto.'));
+    bb.on('close', () => setTimeout(() => {
+      if (done) return;
+      const name = clip(String(fields.name || '').trim(), 60), note = clip(String(fields.note || '').trim(), 160);
+      if (!name) return fail(400, 'Scrivi il nome dell\'app.');
+      if (!CATEGORIES.some((c) => c.id === fields.category)) return fail(400, 'Scegli la categoria.');
+      if (!ACCESS_IDS.includes(fields.access)) return fail(400, 'Scegli chi può usarla.');
+      if (tooBig) return fail(413, 'File troppo grande (massimo ' + APP_MAX_MB + ' MB).');
+      if (!fname || !size) return fail(400, 'Nessun file ricevuto.');
+      const r = appFilesFrom(fname, Buffer.concat(chunks));
+      if (r.error) return fail(415, r.error);
+      let id = slugOf(name); const taken = (x) => APPS.some((a) => a.id === x) || custom.some((a) => a.id === x);
+      for (let i = 2; taken(id); i++) id = slugOf(name).slice(0, 36) + '-' + i;
+      const tmp = path.join(appsDir, '.tmp-' + crypto.randomBytes(6).toString('hex')), dest = path.join(appsDir, id);
+      try {
+        for (const [rel, buf] of Object.entries(r.files)) {
+          const f = path.normalize(path.join(tmp, rel));
+          if (!f.startsWith(tmp + path.sep)) throw new Error('percorso');
+          fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf, { mode: 0o640 });
+        }
+        fs.renameSync(tmp, dest);
+      } catch { fs.rmSync(tmp, { recursive: true, force: true }); return fail(500, 'Non sono riuscito a salvare l\'app.'); }
+      const rec = { id, name, note, category: fields.category, access: fields.access, size: Object.values(r.files).reduce((n, b) => n + b.length, 0), at: new Date().toISOString() };
+      custom.push(rec); saveCustom(); done = true;
+      send(res, 201, { app: customList().find((a) => a.id === id) });
+    }, 20));
+    req.pipe(bb);
+  }
+  function serveCustom(req, res, url) {
+    const m = /^\/u\/([a-z0-9-]{1,40})(\/.*)?$/.exec(url.pathname);
+    const a = m && custom.find((x) => x.id === m[1]);
+    if (!a) return err(res, 404, 'Non trovato.');
+    if (a.access !== 'public' && !auth.fromReq(req)) { res.writeHead(302, { location: '/admin' }); return res.end(); } // non gratuita: solo con accesso staff
+    if (!m[2]) { res.writeHead(301, { location: '/u/' + a.id + '/' }); return res.end(); }
+    let rel = decodeURIComponent(m[2]); if (rel.endsWith('/')) rel += 'index.html';
+    const base = path.join(appsDir, a.id), file = path.normalize(path.join(base, rel));
+    if (!file.startsWith(base + path.sep)) return err(res, 403, 'Vietato.');
+    fs.readFile(file, (e, buf) => {
+      if (e) return err(res, 404, 'Non trovato.');
+      send(res, 200, buf, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': a.access === 'public' ? 'no-cache' : 'private, no-cache' });
+    });
+  }
+
   function serveStatic(req, res, url) {
     let p = url.pathname;
+    if (p.startsWith('/u/')) return serveCustom(req, res, url);
     if (p.startsWith('/tools/') && !auth.fromReq(req)) { res.writeHead(302, { location: '/admin' }); return res.end(); } // strumenti non gratuiti: solo con accesso staff
     const em = /^\/e\/([A-Za-z0-9]+)\/?$/.exec(p);
     if (em) { res.writeHead(302, { location: '/e.html?c=' + em[1].toUpperCase() }); return res.end(); }
@@ -799,7 +925,7 @@ export function createHubServer({
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('x-frame-options', 'DENY');
     // gli strumenti in /tools/ sono pagine singole nostre (script in linea, video locali, worker): regole più larghe solo lì
-    res.setHeader('content-security-policy', (req.url || '').startsWith('/tools/')
+    res.setHeader('content-security-policy', ((req.url || '').startsWith('/tools/') || (req.url || '').startsWith('/u/'))
       ? "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'"
       : "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src blob:; frame-ancestors 'none'");
     try {

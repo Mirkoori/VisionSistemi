@@ -35,6 +35,7 @@ export const APPS = [
 export const SERVICE_IDS = APPS.filter((a) => a.access === 'servizio').map((a) => a.id);
 const pubApp = ({ id, name, note, url, access }) => ({ id, name, note, url, access });
 /** elenco per chi guarda: il pubblico vede solo le gratuite, lo staff tutte (con istruzioni e file) */
-export const appsFor = (staff) => (staff ? APPS.map((a) => ({ ...a })) : APPS.filter((a) => a.access === 'public').map(pubApp));
+// extra = app caricate dallo staff da Impostazioni (stesso formato, con custom: true)
+export const appsFor = (staff, extra = []) => { const all = [...APPS, ...extra]; return staff ? all.map((a) => ({ ...a })) : all.filter((a) => a.access === 'public').map(pubApp); };
 /** app a richiesta attivate per un evento */
-export const eventApps = (ids = []) => APPS.filter((a) => a.access === 'servizio' && ids.includes(a.id)).map((a) => pubApp({ ...a, url: a.eventUrl || a.url }));
+export const eventApps = (ids = [], extra = []) => [...APPS, ...extra].filter((a) => a.access === 'servizio' && ids.includes(a.id)).map((a) => pubApp({ ...a, url: a.eventUrl || a.url }));
