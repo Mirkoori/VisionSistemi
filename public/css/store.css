@@ -72,3 +72,7 @@ body{background:#f4f6f9}
 .st-ic{width:100%!important;height:auto!important;aspect-ratio:1;max-width:170px}
 .st-card .st-badge{max-width:100%}
 @media(max-width:700px){.st-row{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));padding:14px;gap:16px 12px}}
+.st-logo img{height:48px}
+.st-20{height:auto;width:min(300px,100%)}
+@media(max-width:700px){.st-logo img{height:34px}.st-20{width:100%;max-width:300px}}
+.st-logo img{height:60px}@media(max-width:700px){.st-logo img{height:40px}}

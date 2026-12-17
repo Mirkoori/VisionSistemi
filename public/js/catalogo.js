@@ -24,7 +24,7 @@ function contact() {
   return btn.join('');
 }
 
-const topbar = (withSearch) => '<header class="st-bar"><a class="st-logo" href="#" aria-label="Vision Sistemi, tutte le app"><img src="/img/vision-logo.png" alt="Vision Sistemi, audio video multimedia"></a>' +
+const topbar = (withSearch) => '<header class="st-bar"><a class="st-logo" href="#" aria-label="Vision Sistemi, tutte le app"><img src="/img/vision-logo-full.png" alt="Vision Sistemi, audio video multimedia"></a>' +
   (withSearch ? '<label class="st-search"><span class="sr">Cerca un\'app</span><input id="stq" type="search" placeholder="Cerca un\'app" value="' + esc(q) + '" autocomplete="off"></label>' : '') + '</header>';
 
 // ordine del banner: prima le app non gratuite, poi le gratuite
@@ -66,7 +66,7 @@ function home() {
       (ban.length > 1 ? '<button class="st-nav prev" id="stprev" type="button" aria-label="App precedente">‹</button><button class="st-nav next" id="stnext" type="button" aria-label="App successiva">›</button><div class="st-dots">' + ban.map((_, i) => '<button class="st-dot" type="button" aria-label="Vai all\'app ' + (i + 1) + '" aria-current="' + (i === 0) + '"></button>').join('') + '</div>' : '') + '</div>' : '') +
     (data.apps.length ? '<div class="st-chips" role="group" aria-label="Categorie"><button class="st-chip" type="button" data-cat="" aria-pressed="' + (!cat) + '">Tutte</button>' + cats.map((c) => '<button class="st-chip" type="button" data-cat="' + esc(c.id) + '" aria-pressed="' + (cat === c.id) + '">' + esc(c.name) + '</button>').join('') + '</div>' : '') +
     (sections || '<div class="st-empty">' + (data.apps.length ? 'Nessuna app trovata.' : 'Nessuna app disponibile al momento.') + '</div>') +
-    '<section class="st-sec"><div class="st-about"><img class="st-20" src="/img/vision-20.png" alt="20 anni di Vision Sistemi"><div><h2>Serve altro per il tuo evento?</h2><p class="st-desc">Timer di sala, regia con più schermi e altri strumenti si attivano su richiesta, dentro il link del tuo evento. Parlane con noi.</p><div class="st-cta">' + contact() + '</div></div></div></section></div>';
+    '<section class="st-sec"><div class="st-about"><img class="st-20" src="/img/vision-logo-full.png" alt="Vision Sistemi, audio video multimedia, 20 anni"><div><h2>Serve altro per il tuo evento?</h2><p class="st-desc">Timer di sala, regia con più schermi e altri strumenti si attivano su richiesta, dentro il link del tuo evento. Parlane con noi.</p><div class="st-cta">' + contact() + '</div></div></div></section></div>';
   root.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { cat = b.dataset.cat; home(); }; });
   const qi = root.querySelector('#stq');
   qi.addEventListener('input', () => { q = qi.value; const pos = qi.selectionStart; home(); const n = root.querySelector('#stq'); n.focus(); n.setSelectionRange(pos, pos); });
