@@ -352,21 +352,41 @@ function wirePanel() {
   }));
 }
 
-function tools() {
-  const TOOLS = appsList;
+// Applicazioni divise in tre categorie ("wallet"): Tools, Synthesizer, Audio/Video
+const CATEGORIES = [
+  { id: 'tools', name: 'Tools', note: 'Eventi, presentazioni, programmi del service' },
+  { id: 'synth', name: 'Synthesizer', note: 'Creazione musicale e sintesi' },
+  { id: 'av', name: 'Audio/Video', note: 'Montaggio, regia e prove video' },
+];
+const CAT_BY_NAME = { 'Player Evento': 'av', 'Montaggio': 'av', 'Test Sync Video': 'av' }; // per il servizio vecchio, il cui elenco non ha la categoria
+const catOf = (t) => t.category || CAT_BY_NAME[t.name] || 'tools';
+const appCard = (t, i, n) => {
   const cols = ['c2', 'c3', 'c1', 'c4'];
-  app.innerHTML = hero('var(--c2)', 'Applicazioni', 'Applicazioni', 'Gli strumenti del service', true) + '<nav class="stack">' +
-    TOOLS.map((t, i) => {
-      const href = t.help ? '#tool/' + esc(t.id) : esc(t.url), ext = t.help ? '' : ' target="_blank" rel="noopener"';
-      return '<a class="wcard ' + cols[i % cols.length] + (i === TOOLS.length - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + (t.access ? ' · ' + esc(ACCESS_LABEL[t.access]) : '') + '</p></a>';
+  const href = t.help ? '#tool/' + esc(t.id) : esc(t.url), ext = t.help ? '' : ' target="_blank" rel="noopener"';
+  return '<a class="wcard ' + cols[i % cols.length] + (i === n - 1 ? ' last' : '') + '" href="' + href + '"' + ext + '><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(t.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(t.note) + (t.access ? ' · ' + esc(ACCESS_LABEL[t.access]) : '') + '</p></a>';
+};
+function tools() {
+  const cols = ['c2', 'c3', 'c1'];
+  app.innerHTML = hero('var(--c2)', 'Applicazioni', 'Applicazioni', 'Scegli una categoria', true) + '<nav class="stack">' +
+    CATEGORIES.map((c, i) => {
+      const n = appsList.filter((t) => catOf(t) === c.id).length;
+      return '<a class="wcard ' + cols[i % cols.length] + (i === CATEGORIES.length - 1 ? ' last' : '') + '" href="#applicazioni/' + c.id + '"><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(c.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(c.note) + ' · ' + (n ? n + (n === 1 ? ' app' : ' app') : 'presto') + '</p></a>';
     }).join('') + '</nav>';
+}
+function toolsCategory(id) {
+  const c = CATEGORIES.find((x) => x.id === id);
+  if (!c) { location.hash = '#applicazioni'; return; }
+  const list = appsList.filter((t) => catOf(t) === id);
+  app.innerHTML = hero('var(--c2)', 'Applicazioni', c.name, c.note, true).replace('data-go=""', 'data-go="applicazioni"') +
+    (list.length ? '<nav class="stack">' + list.map((t, i) => appCard(t, i, list.length)).join('') + '</nav>'
+      : '<div class="list"><div class="card"><p class="empty">Qui non c\'è ancora nessuna app. Appena ne aggiungiamo una di questa categoria compare qui.</p></div></div>');
 }
 
 // pagina del singolo tool: istruzioni base e poi il pulsante per andare al programma
 function toolPage(id) {
   const t = appsList.find((x) => x.id === id);
   if (!t) { location.hash = '#applicazioni'; return; }
-  app.innerHTML = hero('var(--c2)', 'Applicazioni', t.name, t.note, true).replace('data-go=""', 'data-go="applicazioni"') + '<div class="list"><div class="card"><h3>Come si usa</h3>' +
+  app.innerHTML = hero('var(--c2)', 'Applicazioni', t.name, t.note, true).replace('data-go=""', 'data-go="applicazioni/' + catOf(t) + '"') + '<div class="list"><div class="card"><h3>Come si usa</h3>' +
     '<ol class="help" style="margin:6px 0 14px;padding-left:20px;font-size:14px;line-height:1.55;font-weight:500">' + t.help.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
     '<div class="btns">' + (t.files ? t.files.map((f, i) => '<a class="btn' + (i ? '' : ' primary') + '" href="' + esc(f.href) + '" download="' + esc(f.name) + '">Scarica ' + esc(f.name) + '</a>').join('') : '<a class="btn primary" href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.cta || 'Apri') + '</a>') + '</div></div></div>';
 }
@@ -387,6 +407,7 @@ function route() {
   else if (r === 'impostazioni' || r.startsWith('impostazioni/')) impostazioni.open(r.split('/')[1] || '');
   else if (r === 'slide') slide.choose();
   else if (r.startsWith('slide/')) { const [, code, sub] = r.split('/'); if (sub === 'master') slide.master(code); else if (sub === 'slave') slide.slave(code); else slide.role(code); }
+  else if (r.startsWith('applicazioni/')) toolsCategory(r.slice(13));
   else if (r.startsWith('tool/')) toolPage(r.slice(5));
   else if (r.startsWith('evento/')) {
     const [, code, sub] = r.split('/');
