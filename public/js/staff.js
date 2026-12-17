@@ -282,12 +282,26 @@ function nuovoContattoPage(code, id) {
   wire();
 }
 
+// Invito da incollare nella mail o in chat, come quelli di Zoom o Teams: frase, evento, link e PIN insieme.
+function inviteText(e, role) {
+  const when = [e.date && dayLong(e.date), e.venue].filter(Boolean).join(', ');
+  const url = eventUrl(e.code) + '#k=' + e.links[role];
+  const pin = e.pins[role];
+  return 'Vision Sistemi ti ha invitato al portale dell\'evento "' + e.name + '"' + (when ? '\n' + when : '') +
+    '\n\nApri il portale: ' + url + (pin ? '\nPIN: ' + pin : '') +
+    '\n\n' + (pin ? 'Quando il sito lo chiede, scrivi il PIN. ' : 'È un link di sola lettura. ') + 'Link e PIN sono personali: ti chiediamo di non inoltrarli.';
+}
+function inviteBtn(role) { return '<div class="btns" style="margin:6px 0 14px"><button class="btn small primary" type="button" data-invite="' + role + '">Copia invito (frase + link' + (role === 'ospite' ? '' : ' + PIN') + ')</button></div>'; }
+
 function linkPage(code) {
   const e = findEvent(code); if (!e) return;
   const base = eventUrl(e.code) + '#k=';
   app.innerHTML = heroBack('var(--c2)', 'Link', 'Link e PIN', e.name, 'evento/' + code) + '<div class="list"><div class="card">' +
-    linkLine('Agenzia', base + e.links.agenzia, e.pins.agenzia, 'a') + linkLine('Noi (service)', base + e.links.tecnico, e.pins.tecnico, 't') + linkLine('Relatori (sola lettura)', base + e.links.ospite, '', 'o') +
-    '<p class="msg" style="font-weight:500;color:var(--muted)">Link e PIN vanno insieme nel messaggio: usa Invia dai Contatti.</p></div></div>';
+    linkLine('Agenzia', base + e.links.agenzia, e.pins.agenzia, 'a') + inviteBtn('agenzia') + linkLine('Noi (service)', base + e.links.tecnico, e.pins.tecnico, 't') + inviteBtn('tecnico') + linkLine('Relatori (sola lettura)', base + e.links.ospite, '', 'o') + inviteBtn('ospite') +
+    '<p class="msg" id="invmsg" role="status" style="font-weight:500;color:var(--muted)">L\'invito è la frase pronta da incollare, con link e PIN. Per mandarlo direttamente usa Invia dai Contatti.</p></div></div>';
+  app.querySelectorAll('[data-invite]').forEach((b) => b.addEventListener('click', async () => {
+    const ok = await copyText(inviteText(e, b.dataset.invite)); const m = $('#invmsg'); m.className = 'msg ' + (ok ? 'ok' : 'err'); m.textContent = ok ? 'Invito copiato: incollalo nella mail o nel messaggio.' : 'Non riesco a copiare: usa Invia dai Contatti.';
+  }));
   wire();
 }
 
