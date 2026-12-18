@@ -698,6 +698,16 @@ export function createHubServer({
       return err(res, 405, 'Metodo non consentito.');
     }
     const ce = /^\/api\/events\/([A-Z0-9]+)$/.exec(url.pathname);
+    if (ce && req.method === 'DELETE') { // elimina l'evento con tutti i suoi file (link, PIN e cartella SFTP): solo per noi, non si recupera
+      if (!adminGate()) return;
+      const gone = events[ce[1]]; if (!gone) return err(res, 404, 'Evento non trovato.');
+      fs.rmSync(path.join(uploadsDir, gone.code), { recursive: true, force: true });
+      fs.rmSync(path.join(sftpDir, gone.code), { recursive: true, force: true });
+      lastScan.delete(gone.code); seenDrop.delete(gone.code);
+      delete events[gone.code]; saveNow();
+      auth.log(`${ip} evento eliminato ${gone.code} (${clip(gone.name, 60)})`);
+      return send(res, 200, { ok: true });
+    }
     if (ce && req.method === 'PUT') { // contatti dell'evento: solo per noi
       if (!adminGate()) return;
       const target = events[ce[1]]; if (!target) return err(res, 404, 'Evento non trovato.');

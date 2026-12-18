@@ -121,3 +121,17 @@ test('accesso per evento: link + PIN aprono solo le app attivate per quell\'even
   assert.equal((await fetch(s.base + '/tools/montaggio/', { headers: { cookie: ck }, redirect: 'manual' })).status, 302);
   await s.close();
 });
+
+test('eventi: si possono eliminare da Gestione eventi (solo staff), e il link smette di funzionare', async () => {
+  const s = await setup();
+  const e1 = await mk(s), e2 = await mk(s);
+  const del = (code, headers = A) => fetch(`${s.base}/api/events/${code}`, { method: 'DELETE', headers });
+  assert.equal((await del(e1.code, { 'x-admin-pin': 'no' })).status, 401); // senza accesso staff non si cancella
+  assert.equal((await del(e1.code)).status, 200);
+  const list = (await (await fetch(s.base + '/api/events', { headers: A })).json()).events;
+  assert.deepEqual(list.map((x) => x.code), [e2.code]); // l'altro evento resta
+  const r = await fetch(`${s.base}/api/e/${e1.code}`, { headers: { authorization: 'Bearer ' + e1.links.agenzia, 'x-pin': e1.pins.agenzia } });
+  assert.equal(r.status, 401); // il link dell'evento eliminato non vale più
+  assert.equal((await del(e1.code)).status, 404); // già eliminato
+  await s.close();
+});

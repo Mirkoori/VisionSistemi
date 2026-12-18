@@ -241,7 +241,8 @@ function eventoPage(code) {
       : '<a class="card" href="#" data-open="' + esc(e.code) + '" style="display:block;text-decoration:none;color:inherit"><b style="font-size:22px;line-height:1.15;display:block">Materiali</b><small style="display:block;margin-top:4px;color:var(--muted);font-weight:600">Entra nell\'evento · ' + e.files + ' file · scade il ' + esc(dayShort(e.expiresAt)) + '</small></a>') +
     servicesCard(e) +
     bigCard('#evento/' + esc(code) + '/contatti', 'Contatti', n ? n + (n === 1 ? ' contatto' : ' contatti') : 'Nessun contatto') +
-    bigCard('#evento/' + esc(code) + '/link', 'Link e PIN', 'Agenzia, service e relatori') + '</div>';
+    bigCard('#evento/' + esc(code) + '/link', 'Link e PIN', 'Agenzia, service e relatori') +
+    '<div class="card"><h3>Elimina evento</h3><p>Cancella l\'evento, i suoi file, il link e il PIN. Non si può annullare.</p><div class="btns"><button class="btn danger" type="button" data-delevent="' + esc(code) + '">Elimina evento</button></div><p class="msg" data-delmsg role="status"></p></div></div>';
   wire();
 }
 
@@ -347,6 +348,13 @@ function wire() {
     ev.preventDefault(); const e = events.find((x) => x.code === b.dataset.open); if (!e) return;
     try { sessionStorage.setItem('hubpin:' + e.code, e.pins.tecnico); } catch {} // entriamo senza ridigitare il PIN
     location.href = eventUrl(e.code) + '#k=' + e.links.tecnico + '&go=materiali';
+  }));
+  app.querySelectorAll('[data-delevent]').forEach((b) => b.addEventListener('click', async () => {
+    const code = b.dataset.delevent, e = events.find((x) => x.code === code), m = app.querySelector('[data-delmsg]'); if (!e) return;
+    if (!confirm('Eliminare definitivamente l\'evento "' + e.name + '"?\n\nSi cancellano anche i file caricati, il link e il PIN: chi li ha non potrà più aprirlo. Non si può annullare.')) return;
+    b.disabled = true; m.className = 'msg'; m.textContent = 'Elimino…';
+    try { await adminApi('DELETE', null, '/' + code); events = events.filter((x) => x.code !== code); location.hash = '#eventi'; }
+    catch (x) { m.className = 'msg err'; m.textContent = x.message || 'Errore'; b.disabled = false; if (x.locked) lock(x.message); }
   }));
   app.querySelectorAll('input[data-svc]').forEach((c) => c.addEventListener('change', async () => {
     const code = location.hash.split('/')[1], e = findEvent(code); if (!e) return;
