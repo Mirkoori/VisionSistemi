@@ -332,7 +332,18 @@ function applicazioni() {
   const list = (ev.apps || []);
   app.innerHTML = hero('var(--c4)', '04 · Applicazioni', 'Applicazioni', ev.name, true) + '<nav class="stack">' + (list.length ? list.map((a, i) =>
     '<a class="wcard ' + ['c2', 'c3', 'c1'][i % 3] + (i === list.length - 1 ? ' last' : '') + '" href="' + esc(a.url) + '"' + (a.launch ? ' data-launch="' + esc(a.id) + '"' : '') + ' target="_blank" rel="noopener"><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(a.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(a.note) + '</p></a>').join('')
-    : '<div class="list"><div class="card"><p class="empty">Nessuna applicazione attiva per questo evento.</p></div></div>') + '</nav>';
+    : '<div class="list"><div class="card"><p class="empty">Nessuna applicazione attiva per questo evento.</p></div></div>') + '</nav>' + (list.some((a) => a.id === 'player') ? '<div class="card" style="margin-top:14px"><h3>Schermo remoto</h3><p>Hai un altro schermo (telefono, tablet, PC)? Scrivi qui il codice che compare nella regia del Player.</p><label for="rcode">Codice sessione</label><div class="linkbox"><input type="text" id="rcode" placeholder="es. ABCD2345" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:.12em"><button class="btn primary" id="rgo" type="button">Collegati</button></div><p class="msg" id="rmsg" role="status"></p></div>' : '');
+  const go = document.getElementById('rgo');
+  if (go) {
+    const open = () => {
+      const c = (document.getElementById('rcode').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const m = document.getElementById('rmsg');
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(c)) { m.className = 'msg err'; m.textContent = 'Il codice è di 8 caratteri (lettere e numeri), come nella regia.'; return; }
+      location.href = '/remoto/?session=' + c; // la pagina dello schermo remoto si collega da sola
+    };
+    go.addEventListener('click', open);
+    document.getElementById('rcode').addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+  }
 }
 const routes = { programma, materiali, info, applicazioni }; // il timer per ora è solo un tool nostro (area riservata)
 function render() {
