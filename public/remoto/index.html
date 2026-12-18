@@ -231,6 +231,11 @@ function handleMessage(msg) {
         const url = URL.createObjectURL(blob);
         if (mediaFiles[incomingFile.id]) URL.revokeObjectURL(mediaFiles[incomingFile.id].url);
         mediaFiles[incomingFile.id] = { url, kind: incomingFile.kind };
+        if (incomingFile.id === "tappo") { // il tappo arriva dopo l'ordine "metti il tappo": appena c'è, lo si mostra (se non sta andando un video)
+          tappoSrc = url;
+          const cur = currentIdx >= 0 ? playlist[currentIdx] : null;
+          if (currentIdx === -1 || (cur && cur.kind === "audio")) showTappo();
+        }
         incomingFile = null;
       }
       xferStatus.style.display = "none";
