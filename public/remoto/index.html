@@ -2,7 +2,10 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>Event Player — Output Remoto</title>
 <script src="/remoto/rt.js"></script>
 <style>
@@ -22,6 +25,8 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:-ap
 #setup-box button{width:100%;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.3);color:#fff;border-radius:8px;padding:10px;font-size:13px;cursor:pointer;letter-spacing:0.04em;transition:background 0.2s;}
 #setup-box button:hover{background:rgba(255,255,255,0.2);}
 #setup-box .hint{font-size:11px;color:rgba(255,255,255,0.25);margin-top:1rem;line-height:1.5;}
+#fsbtn{position:fixed;right:14px;bottom:14px;z-index:50;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:12px 16px;font-size:14px;font-weight:600;cursor:pointer;display:none;backdrop-filter:blur(6px);}
+#fshint{position:fixed;left:14px;right:14px;bottom:14px;z-index:50;color:rgba(255,255,255,.55);font-size:12px;text-align:center;display:none;}
 #tappo{position:fixed;inset:0;z-index:3;background:#000 center/cover no-repeat;display:none;}
 #imgel{position:fixed;inset:0;z-index:4;background:#000 center/contain no-repeat;display:none;}
 #fade{position:fixed;inset:0;background:#000;z-index:6;opacity:0;pointer-events:none;}
@@ -48,6 +53,8 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;display:n
   <div class="code" id="idle-code"></div>
   <div class="status" id="idle-status">Non connesso</div>
 </div>
+<button id="fsbtn" type="button">⛶ Schermo intero</button>
+<div id="fshint"></div>
 <div id="tappo"></div>
 <div id="imgel"></div>
 <div id="fade"></div>
@@ -220,10 +227,6 @@ function handleMessage(msg) {
   switch (msg.cmd) {
     case "file-start":
       incomingFile = { id: msg.id, kind: msg.kind, name: msg.name, size: msg.size, mime: msg.mime, chunks: [], received: 0 };
-      xferStatus.style.display = "block";
-      xferStatus.textContent = "Ricevo: " + msg.name;
-      progOverlay.style.display = "block";
-      progFill.style.width = "0%";
       break;
     case "file-end":
       if (incomingFile) {
@@ -236,10 +239,10 @@ function handleMessage(msg) {
           const cur = currentIdx >= 0 ? playlist[currentIdx] : null;
           if (currentIdx === -1 || (cur && cur.kind === "audio")) showTappo();
         }
+        const doneId = incomingFile.id;
         incomingFile = null;
+        try { dataChannel.send(JSON.stringify({ cmd: "file-ready", id: doneId })); } catch (e) {} // avvisa la regia: il file è qui
       }
-      xferStatus.style.display = "none";
-      progOverlay.style.display = "none";
       break;
     case "updateplaylist":
       playlist = msg.playlist || [];
@@ -308,8 +311,6 @@ function handleBinaryChunk(buf) {
   if (!incomingFile) return;
   incomingFile.chunks.push(buf);
   incomingFile.received += buf.byteLength;
-  const pct = incomingFile.size ? (incomingFile.received / incomingFile.size * 100) : 0;
-  progFill.style.width = pct.toFixed(1) + "%";
 }
 
 function hideAll() {
@@ -497,6 +498,22 @@ v.addEventListener("timeupdate", () => {
     }
   }
 });
+
+// Schermo intero: il browser lo accetta solo dopo un tocco, quindi c'è un pulsante (sparisce appena si è a schermo intero).
+(function() {
+  const btn = document.getElementById("fsbtn"), hint = document.getElementById("fshint"), de = document.documentElement;
+  const req = de.requestFullscreen || de.webkitRequestFullscreen;
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches);
+  function refresh() {
+    if (standalone || isFs()) { btn.style.display = "none"; hint.style.display = "none"; return; }
+    if (req) { btn.style.display = "block"; hint.style.display = "none"; }
+    else { btn.style.display = "none"; hint.style.display = "block"; hint.textContent = "Su iPhone lo schermo intero non è disponibile da qui: tocca Condividi e poi \"Aggiungi a Home\", poi apri l'icona dalla Home."; }
+  }
+  btn.addEventListener("click", () => { try { const r = req.call(de); if (r && r.catch) r.catch(() => {}); } catch (e) {} });
+  document.addEventListener("fullscreenchange", refresh); document.addEventListener("webkitfullscreenchange", refresh);
+  refresh();
+})();
 </script>
 </body>
 </html>

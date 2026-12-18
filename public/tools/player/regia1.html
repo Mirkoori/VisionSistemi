@@ -1621,6 +1621,11 @@ async function createOfferForPeer(peerId) {
       sendFileToRemote(peer, it.id, it.url, it.file.type, it.file.name);
     });
   };
+  dc.onmessage = (ev) => { // lo schermo remoto avvisa quando ha ricevuto un file per intero
+    if (typeof ev.data !== "string") return;
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m && m.cmd === "file-ready" && typeof m.id === "string") { peer.ready = peer.ready || new Set(); peer.ready.add(m.id); renderRemoteList(); }
+  };
   dc.onclose = () => { console.log("[REGIA] DataChannel chiuso"); peer.state = "disconnected"; renderRemoteList(); };
   dc.onerror = (ev) => { console.error("[REGIA] DataChannel errore:", ev); };
 
@@ -1704,8 +1709,7 @@ async function sendOneFileToRemote(peer, job) {
       }
       if (offset % (CHUNK * 16) === 0) await new Promise(r => setTimeout(r, 0)); // lascia respirare la pagina
     }
-    sendToRemote(peer, { cmd:"file-end", id: fileId });
-    peer.ready.add(fileId);
+    sendToRemote(peer, { cmd:"file-end", id: fileId }); // "pronto" scatta quando lo schermo remoto risponde "file-ready"
     peer.cur = null;
     renderRemoteList();
   } catch (e) {
