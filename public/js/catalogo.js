@@ -24,8 +24,11 @@ function contact() {
   return btn.join('');
 }
 
-const topbar = (withSearch) => '<header class="st-bar"><a class="st-logo" href="#" aria-label="Vision Sistemi, tutte le app"><img src="/img/vision-logo-full.png" alt="Vision Sistemi, audio video multimedia"></a>' +
-  (withSearch ? '<label class="st-search"><span class="sr">Cerca un\'app</span><input id="stq" type="search" placeholder="Cerca un\'app" value="' + esc(q) + '" autocomplete="off"></label>' : '') + '</header>';
+// in alto niente logo: sulla stessa riga i filtri per categoria (a sinistra) e la ricerca (a destra)
+// richiamo a Vision Sistemi al posto del logo: "vision.lab", il laboratorio di app
+const brand = () => '<a class="st-brand" href="#" aria-label="vision.lab, by Vision Sistemi: tutte le app"><span class="st-bn">vision<i>.</i>lab</span><span class="st-by">by Vision Sistemi</span></a>';
+const toolbar = (chips) => brand() + '<header class="st-bar">' + (chips || '<div class="st-chips"></div>') +
+  '<label class="st-search"><span class="sr">Cerca un\'app</span><input id="stq" type="search" placeholder="Cerca un\'app" value="' + esc(q) + '" autocomplete="off"></label></header>';
 
 // ordine del banner: prima le app non gratuite, poi le gratuite
 const bannerList = () => { const r = { servizio: 0, staff: 1, public: 2 }; return [...data.apps].sort((a, b) => (r[a.access] ?? 1) - (r[b.access] ?? 1)); };
@@ -61,10 +64,9 @@ function home() {
   const sections = ql || cat
     ? row(cat ? catName(cat) : 'Risultati', list)
     : row('Nel nostro servizio', data.apps.filter((a) => a.access === 'servizio')) + row('Su richiesta', data.apps.filter((a) => a.access === 'staff')) + row('Gratis, da usare subito', data.apps.filter((a) => a.access === 'public'));
-  root.innerHTML = '<div class="st">' + topbar(true) +
+  root.innerHTML = '<div class="st">' + toolbar((data.apps.length ? '<div class="st-chips" role="group" aria-label="Categorie"><button class="st-chip" type="button" data-cat="" aria-pressed="' + (!cat) + '">Tutte</button>' + cats.map((c) => '<button class="st-chip" type="button" data-cat="' + esc(c.id) + '" aria-pressed="' + (cat === c.id) + '">' + esc(c.name) + '</button>').join('') + '</div>' : '')) +
     (ban.length && !ql && !cat ? '<div class="st-hero" role="region" aria-roledescription="carosello" aria-label="App in evidenza">' + ban.map(slide).join('') +
       (ban.length > 1 ? '<button class="st-nav prev" id="stprev" type="button" aria-label="App precedente">‹</button><button class="st-nav next" id="stnext" type="button" aria-label="App successiva">›</button><div class="st-dots">' + ban.map((_, i) => '<button class="st-dot" type="button" aria-label="Vai all\'app ' + (i + 1) + '" aria-current="' + (i === 0) + '"></button>').join('') + '</div>' : '') + '</div>' : '') +
-    (data.apps.length ? '<div class="st-chips" role="group" aria-label="Categorie"><button class="st-chip" type="button" data-cat="" aria-pressed="' + (!cat) + '">Tutte</button>' + cats.map((c) => '<button class="st-chip" type="button" data-cat="' + esc(c.id) + '" aria-pressed="' + (cat === c.id) + '">' + esc(c.name) + '</button>').join('') + '</div>' : '') +
     (sections || '<div class="st-empty">' + (data.apps.length ? 'Nessuna app trovata.' : 'Nessuna app disponibile al momento.') + '</div>') +
     '<section class="st-sec"><div class="st-about"><img class="st-20" src="/img/vision-logo-full.png" alt="Vision Sistemi, audio video multimedia, 20 anni"><div><h2>Serve altro per il tuo evento?</h2><p class="st-desc">Timer di sala, regia con più schermi e altri strumenti si attivano su richiesta, dentro il link del tuo evento. Parlane con noi.</p><div class="st-cta">' + contact() + '</div></div></div></section></div>';
   root.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { cat = b.dataset.cat; home(); }; });
@@ -80,7 +82,7 @@ function detail(id) {
   document.title = a.name + ' · Vision Sistemi';
   const open = a.access === 'public' && okUrl(a.url) ? '<a class="st-btn" href="' + esc(a.url) + '" target="_blank" rel="noopener">Apri l\'app</a>' : '';
   const ask = a.access === 'public' ? '' : '<p class="st-desc" style="width:100%;margin:0 0 4px">' + (a.access === 'servizio' ? 'Questa app si attiva per il tuo evento: contattaci e la prepariamo noi.' : 'Disponibile su richiesta: contattaci per sapere come usarla.') + '</p>' + contact();
-  root.innerHTML = '<div class="st">' + topbar(false) +
+  root.innerHTML = '<div class="st">' + brand() +
     '<a class="st-back" href="#">← Tutte le app</a><div class="st-det"><div class="row">' + icon(a, 'huge') + '<div>' + badge(a) + '<h1>' + esc(a.name) + '</h1>' + (a.tagline ? '<p class="st-tag">' + esc(a.tagline) + '</p>' : '') + '</div></div>' +
     (a.images && a.images.length ? '<div class="st-shots">' + a.images.map((u) => '<img src="' + esc(okUrl(u)) + '" alt="Schermata di ' + esc(a.name) + '" loading="lazy">').join('') + '</div>' : '') +
     (a.description ? '<p class="st-desc">' + esc(a.description) + '</p>' : '') +

@@ -76,3 +76,19 @@ body{background:#f4f6f9}
 .st-20{height:auto;width:min(300px,100%)}
 @media(max-width:700px){.st-logo img{height:34px}.st-20{width:100%;max-width:300px}}
 .st-logo img{height:60px}@media(max-width:700px){.st-logo img{height:40px}}
+
+/* in alto niente logo: filtri e ricerca sulla stessa riga, tutto più in alto */
+.st-bar{padding:14px 0 12px;flex-wrap:wrap}
+.st-bar .st-chips{margin:0;flex:1 1 auto;min-width:0}
+.st-bar .st-chip{display:inline-flex;align-items:center;height:40px;padding:0 16px}
+.st-bar .st-search input{height:40px;padding:0 18px;box-sizing:border-box}
+@media(max-width:700px){.st-bar .st-search{flex:1 1 100%}.st-bar .st-search input{width:100%}}
+.st-bar .st-search{display:flex;align-items:center;margin:0}
+
+/* richiamo "vision.lab" al posto del logo */
+.st-brand{display:flex;align-items:center;gap:10px;padding:18px 0 0;text-decoration:none;width:max-content;max-width:100%}
+.st-bn{font-weight:800;font-size:26px;letter-spacing:-.01em;color:#1d2530;line-height:1}
+.st-bn i{font-style:normal;color:#1d4ed8}
+.st-by{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff;background:#1d2530;border-radius:999px;padding:6px 12px;white-space:nowrap}
+.st-brand+.st-bar{padding-top:14px}
+@media(max-width:700px){.st-bn{font-size:22px}.st-by{font-size:10px;padding:5px 10px}}
