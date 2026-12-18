@@ -160,7 +160,7 @@ export function createHubServer({
   function publicEvent(ev, role) {
     const pf = ev.files.find((f) => f.kind === 'programma');
     const base = { code: ev.code, role, name: ev.name, date: ev.date, venue: ev.venue, program: ev.program, info: { ...INFO_DEFAULT, ...ev.info }, timerUrl: ev.timerUrl,
-      programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null, apps: eventApps(ev.services, customList()) };
+      programFile: pf ? { id: pf.id, name: pf.name, size: pf.size, at: pf.at } : null, apps: eventApps(ev.services, customList()).map((a) => ({ ...a, launch: canLaunch(a.id) })) };
     if (EDIT_ROLES.has(role)) {
       base.files = ev.files.map(({ id, kind, label, name, size, at }) => ({ id, kind, label, name, size, at }));
       base.usedBytes = eventBytes(ev); base.quotaBytes = lim.eventQuotaMb * 1048576; base.maxFileBytes = lim.maxFileMb * 1048576;
@@ -450,7 +450,8 @@ export function createHubServer({
     const sub = url.pathname.slice('/api/auth/'.length).replace(/\/$/, '');
     const post = req.method === 'POST';
     if (sub === 'check' && req.method === 'GET') { // lo usa nginx (auth_request) per chiudere le app non gratuite: 204 se c'è un accesso staff valido, altrimenti 401
-      res.writeHead(auth.fromReq(req) ? 204 : 401, { 'cache-control': 'no-store' }); return res.end();
+      const okAccess = !!auth.fromReq(req) || evAllows(req, appIdOfPath(req.headers['x-original-uri'])); // staff, oppure l'accesso dell'evento per quell'app
+      res.writeHead(okAccess ? 204 : 401, { 'cache-control': 'no-store' }); return res.end();
     }
     if (sub === 'me' && req.method === 'GET') {
       const a = auth.fromReq(req);
@@ -555,6 +556,36 @@ export function createHubServer({
       if (auth.hasAccounts()) staff = !!auth.fromReq(req);
       else if (req.headers['x-admin-pin'] && (adminPin || cfg.pinHash) && !blocked(ip)) { staff = pinOk(req.headers['x-admin-pin']); if (!staff) noteFail(ip); }
       return send(res, 200, { apps: appsFor(staff, customList()), staff });
+    }
+    if (url.pathname.startsWith('/api/rt/')) { // Player: la regia (staff) crea la sessione, i dispositivi remoti entrano col codice
+      if (url.pathname === '/api/rt/new' && req.method === 'POST') {
+        if (!(evAllows(req, 'player') && 'x-admin-pin' in req.headers) && !adminGate()) return; // regia: staff, oppure chi ha l'accesso dell'evento per il Player
+        if (rt.size >= RT_MAX_SESSIONS) return err(res, 503, 'Troppe sessioni aperte. Riprova più tardi.');
+        let code; do { code = rtNew(); } while (rt.has(code));
+        rt.set(code, { exp: Date.now() + RT_TTL, clients: new Set(), n: 0, sec: 0 });
+        return send(res, 201, { code });
+      }
+      const m = url.pathname.match(/^\/api\/rt\/([A-Z0-9]{8})\/(stream|pub)$/);
+      if (rtBlocked(ip)) return err(res, 429, 'Troppi tentativi. Riprova tra qualche minuto.');
+      const sess = m && rt.get(m[1]);
+      if (!sess || sess.exp < Date.now()) { rtMissed(ip); return err(res, 404, 'Sessione non trovata o scaduta.'); }
+      if (m[2] === 'stream' && req.method === 'GET') {
+        if (sess.clients.size >= RT_MAX_CLIENTS) return err(res, 429, 'Troppi dispositivi collegati a questa sessione.');
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff' });
+        res.write('retry: 2000\n\n: ok\n\n'); sess.clients.add(res);
+        req.on('close', () => { sess.clients.delete(res); });
+        return;
+      }
+      if (m[2] === 'pub' && req.method === 'POST') {
+        const now = Math.floor(Date.now() / 1000); if (sess.sec !== now) { sess.sec = now; sess.n = 0; }
+        if (++sess.n > 60) return err(res, 429, 'Troppi messaggi.');
+        let b; try { b = await readJson(req, 65536); } catch { return err(res, 400, 'Messaggio non valido.'); }
+        if (!b || typeof b.name !== 'string' || !/^[a-z0-9_-]{1,40}$/i.test(b.name)) return err(res, 400, 'Messaggio non valido.');
+        const line = 'data: ' + JSON.stringify({ name: b.name, data: b.data === undefined ? null : b.data }) + '\n\n';
+        for (const cl of sess.clients) { try { cl.write(line); } catch {} }
+        return send(res, 200, { ok: true });
+      }
+      return err(res, 405, 'Metodo non consentito.');
     }
     if (url.pathname === '/api/vetrina' && req.method === 'GET') { // vetrina pubblica: schede delle app mostrate (senza indirizzo se non sono gratis)
       const list = allApps().filter((a) => showOf(a).show).map(vetrinaCard);
@@ -758,6 +789,14 @@ export function createHubServer({
     if (isExpired(ev)) { if (!ev.purged) purge(ev); return err(res, 410, 'Evento concluso: i materiali sono stati cancellati e il link non è più attivo.'); }
     const rest = m[2] || '';
 
+    if (rest === 'launch' && req.method === 'POST') { // apre un'app a richiesta attivata per questo evento (serve link + PIN, già controllati sopra)
+      if (!EDIT_ROLES.has(role)) return err(res, 403, 'Questo link è in sola lettura.');
+      const b = await readJson(req); const a = eventApps(ev.services, customList()).find((x) => x.id === b.app);
+      if (!a || !canLaunch(a.id)) return err(res, 404, 'App non disponibile per questo evento.');
+      const t = crypto.randomBytes(18).toString('base64url'); goTickets.set(t, { code: ev.code, app: a.id, at: Date.now() });
+      logAdd(ev, role, 'app aperta', a.name); save();
+      return send(res, 200, { href: appOrigin(req) + '/go/' + t });
+    }
     if (rest === '' && req.method === 'GET') {
       if (req.headers['x-open'] === '1') { logAdd(ev, role, 'apertura'); save(); }
       return send(res, 200, publicEvent(ev, role));
@@ -933,6 +972,65 @@ export function createHubServer({
     fs.readFile(path.join(showDir, id, file), (e, buf) => e ? err(res, 404, 'Non trovato.') : send(res, 200, buf, { 'content-type': IMG_CT[file.split('.')[1]], 'cache-control': 'public, max-age=300' }));
   }
 
+
+  // ---- accesso per singolo evento alle app a richiesta: chi ha link e PIN dell'evento apre solo le app attivate per quell'evento ----
+  const evSecretFile = path.join(dataDir, 'ev-secret');
+  let evSecret; try { evSecret = fs.readFileSync(evSecretFile); } catch { evSecret = crypto.randomBytes(32); try { fs.writeFileSync(evSecretFile, evSecret, { mode: 0o600 }); } catch {} }
+  const EV_COOKIE = 'hub_ev', EV_TTL = 12 * 3600e3;
+  const b64u = (b) => Buffer.from(b).toString('base64url');
+  const evSign = (o) => { const body = b64u(JSON.stringify(o)); return body + '.' + crypto.createHmac('sha256', evSecret).update(body).digest('base64url'); };
+  function evRead(req) { // evento del cookie, se la firma è giusta, non è scaduto e l'evento esiste ancora
+    const m = new RegExp('(?:^|;\\s*)' + EV_COOKIE + '=([A-Za-z0-9_.-]+)').exec(req.headers.cookie || ''); if (!m) return null;
+    const [body, sig] = m[1].split('.'); if (!body || !sig) return null;
+    const want = crypto.createHmac('sha256', evSecret).update(body).digest('base64url');
+    if (want.length !== sig.length || !crypto.timingSafeEqual(Buffer.from(want), Buffer.from(sig))) return null;
+    let o; try { o = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return null; }
+    const ev = o && events[o.c]; if (!ev || o.x < Date.now() || isExpired(ev)) return null;
+    return ev;
+  }
+  // percorso locale di ogni app a richiesta (dove la apre chi ha l'accesso dell'evento)
+  const APP_PATHS = { timer: '/timer/', cavalieri: '/cavalieri/', montaggio: '/tools/montaggio/', player: '/tools/player/regia1.html' };
+  const NGINX_GATED = new Set(['timer', 'cavalieri']); // chiuse da nginx: l'accesso per evento vale solo dopo aver aggiornato nginx (EVENT_ACCESS_NGINX=1)
+  const appPath = (id) => APP_PATHS[id] || (custom.some((a) => a.id === id) ? '/u/' + id + '/' : '');
+  const canLaunch = (id) => !!appPath(id) && (!NGINX_GATED.has(id) || process.env.EVENT_ACCESS_NGINX === '1');
+  function appIdOfPath(p) {
+    p = String(p || '').split('?')[0];
+    for (const [id, base] of Object.entries(APP_PATHS)) { const dir = base.endsWith('/') ? base : base.slice(0, base.lastIndexOf('/') + 1); if (p === dir.slice(0, -1) || p.startsWith(dir)) return id; }
+    const m = /^\/u\/([a-z0-9-]{1,40})(?:\/|$)/.exec(p); return m ? m[1] : '';
+  }
+  function evAllows(req, appId) { // il cookie dell'evento apre l'app solo se è attivata per quell'evento adesso
+    if (!appId) return false;
+    const ev = evRead(req); if (!ev) return false;
+    const a = allApps().find((x) => x.id === appId);
+    return !!a && a.access === 'servizio' && (ev.services || []).includes(appId);
+  }
+  const goTickets = new Map(); // biglietti usa-e-getta (60 secondi) per passare dal portale evento all'app
+  setInterval(() => { const t = Date.now(); for (const [k, v] of goTickets) if (t - v.at > 60e3) goTickets.delete(k); }, 30000).unref();
+  function appOrigin(req) {
+    const host = String(req.headers.host || ''); const h = host.toLowerCase().startsWith('eventi.') ? 'app.' + host.slice(7) : host;
+    return (isSecure(req) ? 'https://' : 'http://') + h;
+  }
+  function handleGo(req, res, url) {
+    const t = url.pathname.slice('/go/'.length); const g = goTickets.get(t); goTickets.delete(t);
+    const ev = g && events[g.code];
+    if (!g || Date.now() - g.at > 60e3 || !ev || isExpired(ev) || !(ev.services || []).includes(g.app) || !canLaunch(g.app)) { res.writeHead(302, { location: '/' }); return res.end(); }
+    const cookie = `${EV_COOKIE}=${evSign({ c: ev.code, x: Date.now() + EV_TTL })}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${EV_TTL / 1000}${isSecure(req) ? '; Secure' : ''}`;
+    res.writeHead(302, { location: appPath(g.app), 'set-cookie': cookie, 'cache-control': 'no-store' }); return res.end();
+  }
+
+  // ---- messaggi di servizio del Player (regia ⇄ schermi remoti): sostituiscono Ably, tutto passa dal nostro server ----
+  const RT_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', RT_TTL = 24 * 3600e3, RT_MAX_SESSIONS = 100, RT_MAX_CLIENTS = 20;
+  const rt = new Map(); // codice -> { exp, clients: Set<res>, n, sec }
+  const rtMiss = new Map(); // ip -> { n, until }: chi prova codici inesistenti viene fermato
+  const rtNew = () => Array.from(crypto.randomBytes(8), (b) => RT_CHARS[b % 32]).join('');
+  const rtMissed = (ip) => { const r = rtMiss.get(ip) || { n: 0, until: 0, t: Date.now() }; if (Date.now() - r.t > 600e3) { r.n = 0; r.t = Date.now(); } r.n++; if (r.n > 20) r.until = Date.now() + 600e3; rtMiss.set(ip, r); };
+  const rtBlocked = (ip) => { const r = rtMiss.get(ip); return !!r && r.until > Date.now(); };
+  setInterval(() => {
+    const now = Date.now();
+    for (const [c, r] of rt) { if (r.exp < now) { for (const cl of r.clients) { try { cl.end(); } catch {} } rt.delete(c); } else for (const cl of r.clients) { try { cl.write(': hb\n\n'); } catch {} } }
+    for (const [ip, r] of rtMiss) if (r.until < now && now - r.t > 600e3) rtMiss.delete(ip);
+  }, 20000).unref();
+
   // ---- app caricate dallo staff (Impostazioni → App): una pagina .html oppure una cartella .zip con index.html ----
   const APP_MAX_MB = 200, APP_FILES_MAX = 1000, APP_TOTAL_MAX = 400 * 1048576;
   const ACCESS_IDS = ['public', 'servizio', 'staff'];
@@ -1030,7 +1128,7 @@ export function createHubServer({
     const m = /^\/u\/([a-z0-9-]{1,40})(\/.*)?$/.exec(url.pathname);
     const a = m && custom.find((x) => x.id === m[1]);
     if (!a) return err(res, 404, 'Non trovato.');
-    if (a.access !== 'public' && !auth.fromReq(req)) { res.writeHead(302, { location: '/admin' }); return res.end(); } // non gratuita: solo con accesso staff
+    if (a.access !== 'public' && !auth.fromReq(req) && !(a.access === 'servizio' && evAllows(req, a.id))) { res.writeHead(302, { location: '/admin' }); return res.end(); } // non gratuita: solo staff, o chi ha l'accesso dell'evento per quest'app
     if (!m[2]) { res.writeHead(301, { location: '/u/' + a.id + '/' }); return res.end(); }
     let rel = decodeURIComponent(m[2]); if (rel.endsWith('/')) rel += 'index.html';
     const base = path.join(appsDir, a.id), file = path.normalize(path.join(base, rel));
@@ -1044,7 +1142,8 @@ export function createHubServer({
   function serveStatic(req, res, url) {
     let p = url.pathname;
     if (p.startsWith('/u/')) return serveCustom(req, res, url);
-    if (p.startsWith('/tools/') && !auth.fromReq(req)) { res.writeHead(302, { location: '/admin' }); return res.end(); } // strumenti non gratuiti: solo con accesso staff
+    if (p.startsWith('/go/')) return handleGo(req, res, url);
+    if (p.startsWith('/tools/') && !auth.fromReq(req) && !evAllows(req, appIdOfPath(p))) { res.writeHead(302, { location: '/admin' }); return res.end(); } // strumenti non gratuiti: solo con accesso staff
     const em = /^\/e\/([A-Za-z0-9]+)\/?$/.exec(p);
     if (em) { res.writeHead(302, { location: '/e.html?c=' + em[1].toUpperCase() }); return res.end(); }
     else if (p === '/nuovo') { res.writeHead(302, { location: '/#eventi' }); return res.end(); }
@@ -1065,7 +1164,7 @@ export function createHubServer({
     res.setHeader('x-frame-options', 'DENY');
     // gli strumenti in /tools/ sono pagine singole nostre (script in linea, video locali, worker): regole più larghe solo lì
     const reqUrl = req.url || '';
-    const wide = reqUrl.startsWith('/tools/') || reqUrl.startsWith('/u/');
+    const wide = reqUrl.startsWith('/tools/') || reqUrl.startsWith('/u/') || reqUrl.startsWith('/remoto/');
     const wasm = reqUrl.startsWith('/u/') ? " 'wasm-unsafe-eval'" : '';
     res.setHeader('content-security-policy', wide
       ? "default-src 'self'; script-src 'self' 'unsafe-inline'" + wasm + " blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob: data:; worker-src 'self' blob:; frame-ancestors 'none'"

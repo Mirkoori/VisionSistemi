@@ -281,3 +281,30 @@ test('vetrina: schede per tutte le app, pubblico senza indirizzi chiusi, immagin
   assert.equal((await fetch(s.base + '/api/apps/custom/mia-app', { method: 'PATCH', headers: J, body: JSON.stringify({ name: 'Nuovo nome', note: 'altra' }) })).status, 200);
   await s.close();
 });
+
+test('Player: la sessione la crea solo lo staff, i dispositivi entrano col codice e si scambiano i messaggi; codici inventati rifiutati', async () => {
+  const s = await setup();
+  await s.onboard('mirko', PW, { 'x-admin-pin': 'segreto' });
+  const { cookie } = await s.signIn('mirko', PW);
+  const H = { cookie, 'x-admin-pin': '1' };
+  assert.equal((await fetch(s.base + '/api/rt/new', { method: 'POST' })).status, 401);
+  const code = (await (await fetch(s.base + '/api/rt/new', { method: 'POST', headers: H })).json()).code;
+  assert.match(code, /^[A-Z2-9]{8}$/);
+  assert.equal((await fetch(s.base + '/api/rt/ABCDEFGH/stream')).status, 404);
+  // due dispositivi collegati (nessun accesso staff: basta il codice)
+  const ac = new AbortController();
+  const open = async () => { const r = await fetch(s.base + '/api/rt/' + code + '/stream', { signal: ac.signal }); assert.equal(r.status, 200); return r.body.getReader(); };
+  const a = await open(), b = await open();
+  const readMsg = async (rd) => { const dec = new TextDecoder(); let buf = ''; for (;;) { const { value } = await rd.read(); buf += dec.decode(value); const m = buf.match(/data: (.*)\n\n/); if (m) return JSON.parse(m[1]); } };
+  const pub = (name, data) => fetch(s.base + '/api/rt/' + code + '/pub', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, data }) });
+  assert.equal((await pub('offer', { sdp: { type: 'offer' } })).status, 200);
+  const [ma, mb] = await Promise.all([readMsg(a), readMsg(b)]);
+  assert.equal(ma.name, 'offer'); assert.equal(mb.data.sdp.type, 'offer');
+  assert.equal((await pub('nome non valido!', 1)).status, 400);
+  const big = await fetch(s.base + '/api/rt/' + code + '/pub', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'x', data: 'a'.repeat(70000) }) }).then((r) => r.status, () => 'chiusa'); // troppo grande: rifiutato o connessione chiusa
+  assert.ok(big === 400 || big === 'chiusa', 'messaggio enorme accettato: ' + big);
+  // chi prova tanti codici inventati viene fermato
+  let last = 0; for (let i = 0; i < 25; i++) last = (await fetch(s.base + '/api/rt/ZZZZZZZ' + (i % 10) + '/stream')).status;
+  assert.equal(last, 429);
+  ac.abort(); await s.close();
+});

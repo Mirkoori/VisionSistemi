@@ -331,7 +331,7 @@ async function saveWith(btn, msg, fn, rerender) {
 function applicazioni() {
   const list = (ev.apps || []);
   app.innerHTML = hero('var(--c4)', '04 · Applicazioni', 'Applicazioni', ev.name, true) + '<nav class="stack">' + (list.length ? list.map((a, i) =>
-    '<a class="wcard ' + ['c2', 'c3', 'c1'][i % 3] + (i === list.length - 1 ? ' last' : '') + '" href="' + esc(a.url) + '" target="_blank" rel="noopener"><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(a.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(a.note) + '</p></a>').join('')
+    '<a class="wcard ' + ['c2', 'c3', 'c1'][i % 3] + (i === list.length - 1 ? ' last' : '') + '" href="' + esc(a.url) + '"' + (a.launch ? ' data-launch="' + esc(a.id) + '"' : '') + ' target="_blank" rel="noopener"><div class="top"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h2>' + esc(a.name) + '</h2>' + icons.arrow + '</div><p class="s">' + esc(a.note) + '</p></a>').join('')
     : '<div class="list"><div class="card"><p class="empty">Nessuna applicazione attiva per questo evento.</p></div></div>') + '</nav>';
 }
 const routes = { programma, materiali, info, applicazioni }; // il timer per ora è solo un tool nostro (area riservata)
@@ -341,7 +341,15 @@ function render() {
   const r = location.hash.slice(1);
   if (routes[r]) { routes[r](); window.scrollTo(0, 0); } else home();
 }
-app.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
+app.addEventListener('click', async (e) => {
+  const l = e.target.closest('[data-launch]');
+  if (l) { // app attivata per questo evento: si apre con l'accesso dell'evento (link + PIN), senza login staff
+    e.preventDefault(); const w = window.open('', '_blank');
+    try { const r = await api('/launch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: l.dataset.launch }) }); const j = await r.json(); if (!r.ok || !j.href) throw new Error(j.error || 'Errore'); if (w) w.location = j.href; else location.href = j.href; }
+    catch (x) { if (w) w.close(); alert(x.message || 'Non riesco ad aprire l\'app.'); }
+    return;
+  }
+  const b = e.target.closest('[data-go]'); if (b) location.hash = b.dataset.go; });
 window.addEventListener('hashchange', render);
 async function reload() {
   const r = await api(''); const j = await r.json();

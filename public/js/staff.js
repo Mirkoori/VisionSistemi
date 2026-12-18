@@ -15,8 +15,8 @@ let accountMode = false; // true quando il server ha gli account staff (VPS): si
 
 // Strumenti nostri: aggiungere qui una riga per ogni nuovo tool.
 const TOOLS = [
-  { name: 'Palco Timer', access: 'servizio', note: 'Timer per sala, relatore e moderatore', url: 'https://mirkoori.github.io/Timer/' },
-  { name: 'PPT Cavalieri', access: 'staff', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'https://mirkoori.github.io/pptcavalieri/' },
+  { name: 'Palco Timer', access: 'servizio', note: 'Timer per sala, relatore e moderatore', url: 'timer/' },
+  { name: 'PPT Cavalieri', access: 'staff', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: 'cavalieri/' },
   { name: 'Player Evento', access: 'servizio', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html' },
   { id: 'ppt-playlist', name: 'PPT Playlist', access: 'staff', note: 'Windows: apre le presentazioni in sequenza', files: [{ name: 'AVVIA.bat', href: 'tools/ppt-playlist/AVVIA.bat' }, { name: 'PPT-Playlist.ps1', href: 'tools/ppt-playlist/PPT-Playlist.ps1' }],
     help: [
@@ -30,7 +30,7 @@ const TOOLS = [
     ] },
   { name: 'Montaggio', access: 'servizio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: 'tools/montaggio/' },
   { name: 'Test Sync Video', access: 'staff', note: 'Prova la sincronia di due video (es. BrightSign): velocità, deriva e loop', url: 'tools/test-sync-video/' },
-  { name: 'Rider Evento', access: 'public', note: 'Scheda tecnica e rider per l\'agenzia', url: 'https://mirkoori.github.io/Rider_evento/' },
+  { name: 'Rider Evento', access: 'public', note: 'Scheda tecnica e rider per l\'agenzia', url: 'rider/' },
 ];
 
 const ACCESS_LABEL = { public: 'Gratis · pubblica', servizio: 'A richiesta', staff: 'Solo staff' };

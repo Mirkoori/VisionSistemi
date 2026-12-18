@@ -88,3 +88,36 @@ test('cookie condiviso tra i sottodomini solo se lo chiediamo (COOKIE_DOMAIN)', 
     await s.close();
   }
 });
+
+test('accesso per evento: link + PIN aprono solo le app attivate per quell\'evento, senza login staff', async () => {
+  const s = await setup();
+  const e1 = await mk(s), e2 = await mk(s);
+  const put = (code, services) => fetch(`${s.base}/api/events/${code}`, { method: 'PUT', headers: A, body: JSON.stringify({ services }) });
+  await put(e1.code, ['montaggio']); await put(e2.code, []);
+  const launch = (e, role, app, pin) => fetch(`${s.base}/api/e/${e.code}/launch`, { method: 'POST', headers: { authorization: 'Bearer ' + e.links[role], 'x-pin': pin ?? e.pins[role] }, body: JSON.stringify({ app }) });
+  // senza PIN o con PIN sbagliato: niente
+  assert.equal((await launch(e1, 'agenzia', 'montaggio', '000000')).status, 401);
+  // app non attivata per quell'evento: niente
+  assert.equal((await launch(e1, 'agenzia', 'cavalieri')).status, 404);
+  assert.equal((await launch(e2, 'agenzia', 'montaggio')).status, 404);
+  // senza accesso evento la pagina dell'app rimanda al login
+  assert.equal((await fetch(s.base + '/tools/montaggio/', { redirect: 'manual' })).status, 302);
+  // con link + PIN ottengo un biglietto, usa-e-getta
+  const r = await launch(e1, 'agenzia', 'montaggio'); assert.equal(r.status, 200);
+  const href = new URL((await r.json()).href).pathname;
+  const g = await fetch(s.base + href, { redirect: 'manual' }); assert.equal(g.status, 302);
+  const ck = g.headers.get('set-cookie').split(';')[0]; assert.match(ck, /^hub_ev=/);
+  assert.equal((await fetch(s.base + href, { redirect: 'manual' })).headers.get('set-cookie'), null); // già usato
+  // il cookie dell'evento apre quell'app...
+  assert.notEqual((await fetch(s.base + '/tools/montaggio/', { headers: { cookie: ck }, redirect: 'manual' })).status, 302);
+  // ...ma non le altre, né l'area staff
+  assert.equal((await fetch(s.base + '/tools/player/regia1.html', { headers: { cookie: ck }, redirect: 'manual' })).status, 302);
+  assert.equal((await fetch(s.base + '/api/auth/check', { headers: { cookie: ck, 'x-original-uri': '/cavalieri/' } })).status, 401);
+  assert.equal((await fetch(s.base + '/api/auth/check', { headers: { cookie: ck, 'x-original-uri': '/tools/montaggio/' } })).status, 204);
+  // cookie falsificato: niente
+  assert.equal((await fetch(s.base + '/tools/montaggio/', { headers: { cookie: ck.slice(0, -3) + 'xxx' }, redirect: 'manual' })).status, 302);
+  // se togliamo l'app dall'evento, l'accesso cade subito
+  await put(e1.code, []);
+  assert.equal((await fetch(s.base + '/tools/montaggio/', { headers: { cookie: ck }, redirect: 'manual' })).status, 302);
+  await s.close();
+});

@@ -16,7 +16,7 @@ export const ACCESS_LABEL = { public: 'Gratis · pubblica', servizio: 'A richies
 export const APPS = [
   { id: 'rider', category: 'tools', name: 'Rider Evento', note: 'Scheda tecnica e rider per l\'agenzia', url: '/rider/', access: 'public' },
   { id: 'timer', category: 'tools', name: 'Palco Timer', note: 'Timer per sala, relatore e moderatore', url: '/timer/', eventUrl: 'https://mirkoori.github.io/Timer/', access: 'servizio' },
-  { id: 'player', category: 'av', name: 'Player Evento', note: 'Regia: materiali, tappi e output su schermi remoti', url: 'https://mirkoori.github.io/playerevento/regia1.html', access: 'servizio' },
+  { id: 'player', category: 'av', name: 'Player Evento', note: 'Regia: materiali, tappi e output su schermi remoti', url: '/tools/player/regia1.html', eventUrl: 'https://mirkoori.github.io/playerevento/regia1.html', access: 'servizio' },
   { id: 'montaggio', category: 'av', name: 'Montaggio', note: 'Unisci, taglia e sostituisci l\'audio dei video senza esportare', url: '/tools/montaggio/', access: 'servizio' },
   { id: 'cavalieri', category: 'tools', name: 'PPT Cavalieri', note: 'Cavalieri elettronici: una slide per relatore dal programma', url: '/cavalieri/', access: 'staff' },
   { id: 'ppt-playlist', category: 'tools', name: 'PPT Playlist', note: 'Windows: apre le presentazioni in sequenza', access: 'staff',
