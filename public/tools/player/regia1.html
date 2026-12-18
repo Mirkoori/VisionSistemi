@@ -104,6 +104,15 @@ body.size-large .media-grid { grid-template-columns:repeat(auto-fill,minmax(260p
 .card-title { font-size:13px; font-weight:500; color:rgba(255,255,255,0.82); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:2px; cursor:text; border-radius:4px; padding:1px 3px; margin-left:-3px; transition:background 0.15s; }
 .card-title:hover { background:rgba(255,255,255,0.07); }
 .card-title[contenteditable="true"] { background:rgba(255,255,255,0.1); outline:none; }
+.parts { margin:4px 0 6px; max-height:170px; overflow:auto; border:1px solid rgba(255,255,255,0.08); border-radius:6px; }
+.part-row { display:flex; align-items:center; gap:6px; padding:4px 6px; font-size:11px; color:rgba(255,255,255,0.7); border-bottom:1px solid rgba(255,255,255,0.05); }
+.part-row:last-child { border-bottom:none; }
+.part-row.now { background:rgba(0,200,170,0.15); color:#fff; }
+.part-n { width:18px; color:rgba(255,255,255,0.35); text-align:right; flex-shrink:0; }
+.part-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.part-btn { background:rgba(255,255,255,0.08); border:none; color:#fff; border-radius:4px; width:22px; height:22px; cursor:pointer; font-size:11px; flex-shrink:0; }
+.part-btn:hover { background:rgba(255,255,255,0.2); }
+.part-btn:disabled { opacity:.25; cursor:default; }
 .card-meta { font-size:11px; color:rgba(255,255,255,0.32); letter-spacing:0.02em; margin-bottom:4px; }
 .card-note { font-size:11px; color:rgba(255,255,255,0.4); font-style:italic; padding:2px 3px; border-radius:4px; min-height:16px; cursor:text; margin-left:-3px; transition:background 0.15s; white-space:pre-wrap; word-break:break-word; }
 .card-note:hover { background:rgba(255,255,255,0.06); }
@@ -216,6 +225,7 @@ body.size-large .media-grid { grid-template-columns:repeat(auto-fill,minmax(260p
     <button class="hbtn danger" id="clear-btn" style="display:none;">Svuota lista</button>
     <button class="hbtn" id="load-btn">+ Aggiungi</button>
     <button class="hbtn" id="playlist-btn">♪ Playlist audio</button>
+    <button class="hbtn" id="seq-btn" title="Scegli una cartella: i video diventano una sola carta e vanno uno dopo l'altro">🎞 Sequenza da cartella</button>
     <button class="hbtn" id="tp-btn">📝 Teleprompter</button>
     <button class="hbtn" id="hk-btn">⌨ Hotkeys</button>
     <button class="hbtn" id="tappo-btn">🖼 Tappo</button>
@@ -226,6 +236,7 @@ body.size-large .media-grid { grid-template-columns:repeat(auto-fill,minmax(260p
   </div>
 </div>
 <input type="file" id="file-input" multiple accept="video/*,image/*,audio/*">
+<input type="file" id="seq-input" webkitdirectory directory multiple style="display:none;">
 <input type="file" id="playlist-input" multiple accept="audio/*" style="display:none;">
 <input type="file" id="replace-input" accept="video/*,image/*,audio/*">
 <input type="file" id="tappo-input" accept="image/*">
@@ -764,13 +775,15 @@ window.addEventListener("message", e => {
   }
 
   if (e.data.type === "playing") {
-    const idx = e.data.idx;
+    const ent = expandItems()[e.data.idx];
+    const idx = ent ? ent.ii : -1;
     if (idx >= 0 && idx < items.length) {
       document.querySelectorAll(".video-card.playing").forEach(c => c.classList.remove("playing"));
       currentId = items[idx].id;
       const card = document.getElementById(currentId);
       if (card) { card.classList.add("playing"); card.scrollIntoView({ behavior:"smooth", block:"nearest" }); }
-      npTitle.textContent = items[idx].label;
+      if (card && items[idx].parts) card.querySelectorAll(".part-row").forEach((r, k) => r.classList.toggle("now", k === ent.k));
+      npTitle.textContent = items[idx].label + (items[idx].parts ? " · " + (ent.k + 1) + "/" + items[idx].parts.length + " " + items[idx].parts[ent.k].name : "");
       nowPlayingBar.style.display = "flex";
       npPauseBtn.textContent = "Pausa";
       const isManualImg = e.data.kind === "image" && !items[idx].slideshow;
@@ -809,12 +822,24 @@ function sendToOutput(msg) {
   broadcastToRemotes(msg);
 }
 
-function buildPlaylist() {
-  return items.map(it => ({
-    src:      it.url,
+// Una carta "sequenza" (it.parts) vale più video di fila: per lo schermo output e per i remoti diventa una voce per video.
+// Tutte le voci tranne l'ultima hanno "auto": finito uno parte il successivo; dopo l'ultima valgono le impostazioni della carta.
+function expandItems() {
+  const out = [];
+  items.forEach((it, ii) => {
+    if (it.parts && it.parts.length) it.parts.forEach((pt, k) => out.push({ it, ii, id: pt.id, url: pt.url, file: pt.file, last: k === it.parts.length - 1, k }));
+    else out.push({ it, ii, id: it.id, url: it.url, file: it.file, last: true, k: 0 });
+  });
+  return out;
+}
+const allFiles = () => expandItems().map(e => ({ id: e.id, url: e.url, file: e.file }));
+const startOfItem = (ii) => { let n = 0; for (let i = 0; i < ii; i++) n += (items[i].parts ? items[i].parts.length : 1); return n; };
+function entryProps(e) {
+  const it = e.it, seq = !!it.parts;
+  return {
     kind:     it.kind,
-    loop:     it.loop,
-    auto:     it.auto,
+    loop:     seq ? false : it.loop,
+    auto:     seq && !e.last ? true : it.auto,
     fadeIn:   it.fadeIn  || 0,
     fadeOut:  it.fadeOut || 0,
     endMode:    it.endMode    || "tappo",
@@ -822,7 +847,10 @@ function buildPlaylist() {
     volume:     it.volume     !== undefined ? it.volume : 1,
     slideshow: it.slideshow || false,
     duration:  it.duration  || 5
-  }));
+  };
+}
+function buildPlaylist() {
+  return expandItems().map(e => ({ src: e.url, ...entryProps(e) }));
 }
 
 function syncPlaylist() {
@@ -875,6 +903,18 @@ function addFileToList(file) {
   addCard(items[items.length - 1]);
 }
 
+const seqBtn = document.getElementById("seq-btn"), seqInput = document.getElementById("seq-input");
+seqBtn.addEventListener("click", () => seqInput.click());
+seqInput.addEventListener("change", e => {
+  const files = Array.from(e.target.files).filter(f => f.type.startsWith("video/"));
+  seqInput.value = "";
+  if (!files.length) { alert("In questa cartella non ci sono video."); return; }
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })); // ordine di partenza: per nome (1, 2, 10…); poi si cambia con le frecce
+  const folder = (files[0].webkitRelativePath || "").split("/")[0] || "Sequenza";
+  const parts = files.map(f => ({ id: "p_" + Date.now() + "_" + Math.random().toString(36).slice(2), file: f, url: URL.createObjectURL(f), name: stripExt(f.name) }));
+  const it = { id: "v_" + Date.now() + "_" + Math.random().toString(36).slice(2), file: parts[0].file, url: parts[0].url, parts, kind: "video", label: folder + " (" + parts.length + " video)", note: "", color: "", loop: false, auto: false, fadeIn: 0, fadeOut: 0, slideshow: false, duration: 5, endMode: "tappo", transition: "fade", volume: 1 };
+  items.push(it); addCard(it); updateUI(); syncPlaylist();
+});
 playlistBtn.addEventListener("click", () => playlistInput.click());
 playlistInput.addEventListener("change", e => {
   const files = Array.from(e.target.files).filter(f => f.type.startsWith("audio/"));
@@ -1035,7 +1075,7 @@ fileInput.addEventListener("change", e => {
 clearBtn.addEventListener("click", () => {
   if (!confirm("Svuotare tutta la lista?")) return;
   stopPlayback();
-  items.forEach(it => URL.revokeObjectURL(it.url));
+  items.forEach(it => { if (it.parts) it.parts.forEach(p => URL.revokeObjectURL(p.url)); else URL.revokeObjectURL(it.url); });
   items = []; updateUI(); syncPlaylist();
 });
 
@@ -1064,7 +1104,7 @@ function refreshCardThumb(card, it) {
     const vid = tw.querySelector("video");
     if (vid) vid.addEventListener("loadedmetadata", () => {
       vid.currentTime = Math.min(1, vid.duration * 0.1);
-      card.querySelector(".card-meta").textContent = formatSize(it.file.size) + " · " + formatDur(vid.duration);
+      if (!it.parts) card.querySelector(".card-meta").textContent = formatSize(it.file.size) + " · " + formatDur(vid.duration);
     });
   }
 }
@@ -1122,7 +1162,36 @@ function addCard(it) {
     const vid = card.querySelector(".thumb-wrap video");
     if (vid) vid.addEventListener("loadedmetadata", () => {
       vid.currentTime = Math.min(1, vid.duration * 0.1);
-      card.querySelector(".card-meta").textContent = formatSize(it.file.size) + " · " + formatDur(vid.duration);
+      if (!it.parts) card.querySelector(".card-meta").textContent = formatSize(it.file.size) + " · " + formatDur(vid.duration);
+    });
+  }
+
+  if (it.parts) {
+    const rep_ = card.querySelector(".replace-btn"); if (rep_) rep_.style.display = "none";
+    const lp = card.querySelector(".chk-loop"); if (lp) lp.closest(".ctoggle").style.display = "none";
+    const total = it.parts.reduce((n, p) => n + p.file.size, 0);
+    card.querySelector(".card-meta").textContent = "Sequenza · " + it.parts.length + " video · " + formatSize(total);
+    const box = document.createElement("div"); box.className = "parts";
+    card.querySelector(".card-meta").after(box);
+    const draw = () => {
+      box.innerHTML = it.parts.map((p, k) => `<div class="part-row"><span class="part-n">${k + 1}</span><span class="part-name" title="${escHtml(p.name)}">${escHtml(p.name)}</span><button class="part-btn" data-a="up" data-k="${k}" ${k === 0 ? "disabled" : ""}>↑</button><button class="part-btn" data-a="down" data-k="${k}" ${k === it.parts.length - 1 ? "disabled" : ""}>↓</button><button class="part-btn" data-a="del" data-k="${k}">✕</button></div>`).join("");
+    };
+    draw();
+    box.addEventListener("click", ev => {
+      const b = ev.target.closest(".part-btn"); if (!b || b.disabled) return;
+      ev.stopPropagation();
+      const k = +b.dataset.k, a = b.dataset.a;
+      if (a === "up" || a === "down") { const j = a === "up" ? k - 1 : k + 1; [it.parts[k], it.parts[j]] = [it.parts[j], it.parts[k]]; }
+      else if (a === "del") {
+        if (it.parts.length === 1) { if (!confirm("È l'ultimo video: tolgo tutta la sequenza?")) return; card.querySelector(".remove-btn").click(); return; }
+        const [gone] = it.parts.splice(k, 1); URL.revokeObjectURL(gone.url);
+      }
+      const first = it.parts[0]; it.file = first.file; it.url = first.url; // la miniatura segue il primo video
+      refreshCardThumb(card, it);
+      card.querySelector(".card-meta").textContent = "Sequenza · " + it.parts.length + " video · " + formatSize(it.parts.reduce((n, p) => n + p.file.size, 0));
+      it.label = it.label.replace(/\(\d+ video\)$/, "(" + it.parts.length + " video)");
+      card.querySelector(".card-title").textContent = it.label;
+      draw(); syncPlaylist();
     });
   }
 
@@ -1141,7 +1210,7 @@ function addCard(it) {
   card.querySelector(".remove-btn").addEventListener("click",  e => {
     e.stopPropagation();
     if (currentId === it.id) stopPlayback();
-    URL.revokeObjectURL(it.url);
+    if (it.parts) it.parts.forEach(p => URL.revokeObjectURL(p.url)); else URL.revokeObjectURL(it.url);
     items = items.filter(x => x.id !== it.id);
     card.remove(); updateUI(); syncPlaylist();
   });
@@ -1260,10 +1329,10 @@ function addCard(it) {
 
 function playById(id) {
   if (!outputWin || outputWin.closed) { alert("Apri prima lo schermo output."); return; }
-  const idx = items.findIndex(x => x.id === id);
-  if (idx < 0) return;
+  const ii = items.findIndex(x => x.id === id);
+  if (ii < 0) return;
   syncPlaylist();
-  sendToOutput({ cmd:"play", idx });
+  sendToOutput({ cmd:"play", idx: startOfItem(ii) });
 }
 
 function stopById(id) {
@@ -1616,7 +1685,7 @@ async function createOfferForPeer(peerId) {
     sendToRemote(peer, { cmd:"updateplaylist", playlist: buildRemotePlaylist() });
     console.log("[REGIA] playlist inviata, items da inviare:", items.length, "tappo:", !!tappoDataUrl);
     if (tappoDataUrl) sendFileToRemote(peer, "tappo", tappoDataUrl, "image/png", "tappo");
-    items.forEach(it => {
+    allFiles().forEach(it => {
       console.log("[REGIA] avvio invio file:", it.file.name, it.file.type, it.file.size);
       sendFileToRemote(peer, it.id, it.url, it.file.type, it.file.name);
     });
@@ -1645,9 +1714,10 @@ function renderRemoteList() {
     const stateLabel = p.state === "connected" ? "Connesso" : p.state === "offering" || p.state === "connecting" ? "Connessione..." : "Disconnesso";
     const stateClass = p.state === "connected" ? "connected" : "connecting";
     let extra = "";
-    if (p.state === "connected" && items.length) {
-      const n = items.filter((it) => p.ready && p.ready.has(it.id)).length;
-      extra = n === items.length ? ` · tutti i file pronti (${n}/${items.length})` : ` · file pronti ${n}/${items.length}` + (p.cur ? ` — ${p.cur.name} ${p.cur.pct}%` : "");
+    const files = allFiles();
+    if (p.state === "connected" && files.length) {
+      const n = files.filter((it) => p.ready && p.ready.has(it.id)).length;
+      extra = n === files.length ? ` · tutti i file pronti (${n}/${files.length})` : ` · file pronti ${n}/${files.length}` + (p.cur ? ` — ${p.cur.name} ${p.cur.pct}%` : "");
     }
     return `<div class="remote-item"><span>Dispositivo ${i+1}${extra}</span><span class="ri-state ${stateClass}">${stateLabel}</span></div>`;
   }).join("");
@@ -1729,26 +1799,14 @@ function mimeToKind(mime) {
 }
 
 function buildRemotePlaylist() {
-  return items.map(it => ({
-    fileId:   it.id,
-    kind:     it.kind,
-    loop:     it.loop,
-    auto:     it.auto,
-    fadeIn:   it.fadeIn  || 0,
-    fadeOut:  it.fadeOut || 0,
-    endMode:    it.endMode    || "tappo",
-    transition: it.transition || "fade",
-    volume:     it.volume     !== undefined ? it.volume : 1,
-    slideshow: it.slideshow || false,
-    duration:  it.duration  || 5
-  }));
+  return expandItems().map(e => ({ fileId: e.id, ...entryProps(e) }));
 }
 
 function syncRemote() {
   broadcastToRemotes({ cmd:"updateplaylist", playlist: buildRemotePlaylist() });
   Object.values(remotePeers).forEach(peer => {
     if (peer.state !== "connected") return;
-    items.forEach(it => sendFileToRemote(peer, it.id, it.url, it.file.type, it.file.name));
+    allFiles().forEach(it => sendFileToRemote(peer, it.id, it.url, it.file.type, it.file.name));
   });
 }
 </script>
