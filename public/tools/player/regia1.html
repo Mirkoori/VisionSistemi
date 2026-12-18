@@ -1639,7 +1639,12 @@ function renderRemoteList() {
   remoteListEl.innerHTML = peers.map((p, i) => {
     const stateLabel = p.state === "connected" ? "Connesso" : p.state === "offering" || p.state === "connecting" ? "Connessione..." : "Disconnesso";
     const stateClass = p.state === "connected" ? "connected" : "connecting";
-    return `<div class="remote-item"><span>Dispositivo ${i+1}</span><span class="ri-state ${stateClass}">${stateLabel}</span></div>`;
+    let extra = "";
+    if (p.state === "connected" && items.length) {
+      const n = items.filter((it) => p.ready && p.ready.has(it.id)).length;
+      extra = n === items.length ? ` · tutti i file pronti (${n}/${items.length})` : ` · file pronti ${n}/${items.length}` + (p.cur ? ` — ${p.cur.name} ${p.cur.pct}%` : "");
+    }
+    return `<div class="remote-item"><span>Dispositivo ${i+1}${extra}</span><span class="ri-state ${stateClass}">${stateLabel}</span></div>`;
   }).join("");
 }
 
@@ -1653,39 +1658,62 @@ function broadcastToRemotes(msgObj) {
   Object.values(remotePeers).forEach(p => sendToRemote(p, msgObj));
 }
 
-async function sendFileToRemote(peer, fileId, blobUrl, mime, name) {
-  console.log("[REGIA] sendFileToRemote chiamata:", fileId, name, "dc.readyState:", peer.dc ? peer.dc.readyState : "no-dc", "gia inviato:", peer.sentFiles.has(fileId));
+// I file vanno allo schermo remoto uno alla volta, nell'ordine della scaletta (il tappo passa per primo):
+// così ognuno arriva intero e il più presto possibile, e la regia vede quanti sono già pronti.
+function sendFileToRemote(peer, fileId, blobUrl, mime, name) {
   if (!blobUrl || peer.sentFiles.has(fileId)) return;
   if (!peer.dc || peer.dc.readyState !== "open") { console.warn("[REGIA] DataChannel non pronto, abort invio"); return; }
   peer.sentFiles.add(fileId);
-
+  if (peer.ready) peer.ready.delete(fileId);
+  const job = { fileId, blobUrl, mime, name };
+  peer.queue = peer.queue || [];
+  if (fileId === "tappo") peer.queue.unshift(job); else peer.queue.push(job);
+  if (!peer.draining) drainRemoteQueue(peer);
+}
+async function drainRemoteQueue(peer) {
+  peer.draining = true;
+  while (peer.queue && peer.queue.length) {
+    const job = peer.queue.shift();
+    await sendOneFileToRemote(peer, job);
+  }
+  peer.draining = false; peer.cur = null;
+  remoteXferEl.textContent = "";
+  renderRemoteList();
+}
+async function sendOneFileToRemote(peer, job) {
+  const { fileId, blobUrl, mime, name } = job;
+  peer.ready = peer.ready || new Set();
   try {
     const resp = await fetch(blobUrl);
     const buf  = await resp.arrayBuffer();
     const CHUNK = 64 * 1024;
     const total = buf.byteLength;
-    console.log("[REGIA] file letto, size:", total, "bytes");
-
     sendToRemote(peer, { cmd:"file-start", id: fileId, kind: mimeToKind(mime), name: name, size: total, mime: mime });
-
-    let offset = 0;
-    remoteXferEl.textContent = "Invio: " + name + " (" + formatSize(total) + ")";
+    let offset = 0, lastDraw = 0;
     while (offset < total) {
-      if (peer.dc.bufferedAmount > 8 * 1024 * 1024) {
-        await new Promise(r => setTimeout(r, 50));
-        continue;
-      }
-      const chunk = buf.slice(offset, offset + CHUNK);
-      peer.dc.send(chunk);
+      if (!peer.dc || peer.dc.readyState !== "open") throw new Error("collegamento chiuso");
+      if (peer.dc.bufferedAmount > 8 * 1024 * 1024) { await new Promise(r => setTimeout(r, 20)); continue; }
+      peer.dc.send(buf.slice(offset, offset + CHUNK));
       offset += CHUNK;
+      const now = Date.now();
+      if (now - lastDraw > 300) {
+        lastDraw = now;
+        peer.cur = { name, pct: Math.min(100, Math.round(offset / total * 100)) };
+        remoteXferEl.textContent = "Copio sullo schermo remoto: " + name + " " + peer.cur.pct + "% (" + formatSize(total) + ")";
+        renderRemoteList();
+      }
+      if (offset % (CHUNK * 16) === 0) await new Promise(r => setTimeout(r, 0)); // lascia respirare la pagina
     }
     sendToRemote(peer, { cmd:"file-end", id: fileId });
-    console.log("[REGIA] invio completato:", name);
-    remoteXferEl.textContent = "";
+    peer.ready.add(fileId);
+    peer.cur = null;
+    renderRemoteList();
   } catch (e) {
     console.error("[REGIA] errore invio file:", e);
     peer.sentFiles.delete(fileId);
+    peer.cur = null;
     remoteXferEl.textContent = "Errore invio file: " + name;
+    renderRemoteList();
   }
 }
 
